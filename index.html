@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Permafrost Save Repair &amp; Editor (.pfs)</title>
+<style>
+  :root {
+    --bg: #0b121a;
+    --bg-elev: #111b27;
+    --bg-card: #162333;
+    --bg-hover: #1d2d42;
+    --border: #24374e;
+    --border-bright: #335070;
+    --text: #e6f0fa;
+    --text-dim: #9ab0c7;
+    --text-muted: #647e9b;
+    --ice: #56ccf2;
+    --ice-dim: rgba(86, 204, 242, 0.14);
+    --amber: #f2b749;
+    --amber-dim: rgba(242, 183, 73, 0.14);
+    --green: #4ade80;
+    --green-dim: rgba(74, 222, 128, 0.14);
+    --red: #f87171;
+    --red-dim: rgba(248, 113, 113, 0.14);
+    --purple: #c084fc;
+    --purple-dim: rgba(192, 132, 252, 0.14);
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 20% 0%, #132438 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  header {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(11, 18, 26, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand h1 { margin: 0; font-size: 17px; letter-spacing: 0.3px; font-weight: 700; }
+  .brand .tag {
+    font-size: 11px; font-weight: 600; color: var(--ice);
+    background: var(--ice-dim); border: 1px solid rgba(86,204,242,0.3);
+    padding: 2px 7px; border-radius: 999px;
+  }
+  .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button {
+    background: var(--bg-card); color: var(--text);
+    border: 1px solid var(--border-bright); border-radius: 7px;
+    padding: 7px 12px; font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--ice); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: #145374; border-color: var(--ice); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #1a6991; }
+  button.warn { background: var(--amber-dim); border-color: rgba(242,183,73,0.45); color: var(--amber); }
+  button.warn:hover:not(:disabled) { background: rgba(242,183,73,0.24); }
+  button.danger { background: var(--red-dim); border-color: rgba(248,113,113,0.45); color: var(--red); }
+  button.danger:hover:not(:disabled) { background: rgba(248,113,113,0.24); }
+  button.sm { padding: 4px 8px; font-size: 12px; }
+  button.xs { padding: 2px 6px; font-size: 11px; border-radius: 5px; }
+  input, select, textarea {
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 9px; font-size: 13px; font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--ice); }
+  input[type="number"] { width: 76px; font-family: var(--mono); }
+  .mono { font-family: var(--mono); }
+  main { max-width: 1300px; margin: 0 auto; padding: 20px; }
+
+  .dropzone {
+    border: 2px dashed var(--border-bright);
+    background: rgba(22, 35, 51, 0.55);
+    border-radius: 14px; padding: 56px 24px; text-align: center;
+    cursor: pointer; transition: border-color 0.2s, background 0.2s;
+    max-width: 740px; margin: 40px auto;
+  }
+  .dropzone.drag { border-color: var(--ice); background: var(--ice-dim); }
+  .dropzone h2 { margin: 0 0 8px; font-size: 20px; color: var(--ice); }
+  .dropzone p { margin: 6px 0; color: var(--text-dim); }
+  .dropzone code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 12px; color: var(--amber); }
+
+  .meta-bar {
+    display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px;
+  }
+  .meta-item { display: flex; flex-direction: column; }
+  .meta-item .lbl { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .meta-item .val { font-size: 13px; font-weight: 600; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.active { background: var(--ice-dim); color: var(--ice); border: 1px solid rgba(86,204,242,0.35); }
+  .badge.done { background: var(--green-dim); color: var(--green); border: 1px solid rgba(74,222,128,0.35); }
+  .badge.warn { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(242,183,73,0.35); }
+  .badge.danger { background: var(--red-dim); color: var(--red); border: 1px solid rgba(248,113,113,0.35); }
+  .badge.main { background: var(--purple-dim); color: var(--purple); border: 1px solid rgba(192,132,252,0.35); }
+  .badge.side { background: rgba(148,163,184,0.12); color: var(--text-dim); border: 1px solid rgba(148,163,184,0.28); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 18px; padding-bottom: 8px; }
+  .tab {
+    background: transparent; border: 1px solid transparent; color: var(--text-dim);
+    padding: 8px 14px; border-radius: 8px; font-weight: 600;
+  }
+  .tab:hover { color: var(--text); background: var(--bg-elev); border-color: var(--border); }
+  .tab.active { background: var(--bg-card); color: var(--ice); border-color: var(--ice); }
+  .tab .count {
+    font-size: 11px; background: var(--bg); color: var(--text-dim);
+    padding: 1px 6px; border-radius: 999px; margin-left: 4px;
+  }
+
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px;
+  }
+  .card-header { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; justify-content: space-between; }
+  .card-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .subtitle { font-size: 13px; color: var(--ice); margin-top: 2px; }
+  .subpath { font-family: var(--mono); font-size: 11px; color: var(--text-muted); word-break: break-all; margin-top: 2px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .toolbar input[type="search"], .toolbar input[type="text"] { flex: 1; min-width: 220px; }
+
+  /* Quest Step List */
+  .step-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .step-card {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  .step-card.current { border-color: var(--amber); background: rgba(242,183,73,0.06); }
+  .step-card.future { opacity: 0.72; border-style: dashed; }
+  .step-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .step-desc { font-size: 12.5px; color: var(--text-dim); font-style: italic; margin-bottom: 8px; }
+  .obj-list { display: flex; flex-direction: column; gap: 5px; }
+  .obj-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px;
+  }
+  .obj-left { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px; }
+  .obj-check {
+    width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--border-bright);
+    background: var(--bg-card); color: var(--green); font-weight: 700; font-size: 13px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; padding: 0;
+  }
+  .obj-check.checked { background: var(--green-dim); border-color: var(--green); }
+  .obj-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .obj-right input[type="number"] { width: 58px; padding: 3px 5px; text-align: center; font-size: 12px; }
+
+  .branch-box {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 11px;
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); background: var(--bg-elev); }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(36,55,78,0.5); }
+  .stat-row:last-child { border-bottom: none; }
+  .stat-row label { color: var(--text-dim); font-size: 13px; }
+  .stat-row input { width: 120px; }
+
+  .pill-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .chip {
+    background: var(--bg-elev); border: 1px solid var(--border); color: var(--text-dim);
+    border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--ice); color: var(--text); }
+  .chip.active { background: var(--ice-dim); border-color: var(--ice); color: var(--ice); font-weight: 600; }
+
+  .notice {
+    background: var(--amber-dim); border: 1px solid rgba(242,183,73,0.35);
+    border-radius: 8px; padding: 10px 14px; color: #fbe3b0; font-size: 13px; margin-bottom: 14px;
+  }
+  .notice.info { background: var(--ice-dim); border-color: rgba(86,204,242,0.35); color: #cdeffb; }
+
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 100;
+    background: #143047; border: 1px solid var(--ice); color: #fff;
+    padding: 10px 16px; border-radius: 9px; box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+    font-size: 13px; font-weight: 500; opacity: 0; transform: translateY(10px);
+    transition: opacity 0.2s, transform 0.2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .hidden { display: none !important; }
+  textarea.raw { width: 100%; min-height: 260px; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+  details summary { cursor: pointer; user-select: none; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Permafrost Save Repair &amp; Editor</h1>
+    <span class="tag">.pfs · 92 Quests Mapped · 100% Offline</span>
+  </div>
+  <div class="header-actions">
+    <input type="file" id="pfsInput" accept=".pfs,.bak" class="hidden" />
+    <input type="file" id="metaInput" accept=".json" multiple class="hidden" />
+    <button id="btnLoad">Open .pfs Save</button>
+    <button id="btnImportMeta" title="Import additional FModel-exported BP_Quest_*.json files (for future patches/acts)">Import Quest JSON</button>
+    <button id="btnUndo" disabled>Undo</button>
+    <button id="btnDownload" class="primary" disabled>Verify &amp; Download Patched .pfs</button>
+  </div>
+</header>
+
+<main>
+  <section id="dropView">
+    <div class="dropzone" id="dropzone">
+      <h2>Drop a Permafrost <code>.pfs</code> Save File Here</h2>
+      <p>or click to browse — runs 100% locally in your browser (nothing is uploaded).</p>
+      <p style="margin-top:14px;font-size:12px;">
+        Typical save folder:<br/>
+        <code>&lt;SteamLibrary&gt;\steamapps\common\Permafrost\Permafrost\SaveGame\World#1.pfs</code>
+      </p>
+      <p style="margin-top:14px;font-size:12px;color:var(--text-muted);">
+        Includes full English quest, step, objective, and state-graph metadata for all <strong>92 Early Access quests</strong>.<br/>
+        Automatically syncs all 3 save copies (<code>PlayerSaveData###</code>, <code>HostSaveData###</code>, and plain-text block).
+      </p>
+    </div>
+  </section>
+
+  <section id="appView" class="hidden">
+    <div class="meta-bar" id="metaBar"></div>
+
+    <div class="notice">
+      <strong>Safe workflow:</strong> Exit Permafrost completely (or Alt+F4 if currently loaded), keep a backup copy of your original <code>.pfs</code> file, then replace it with the downloaded patched file.
+    </div>
+
+    <div class="tabs" id="tabBar">
+      <button class="tab active" data-tab="quests">Quests &amp; Objectives <span class="count" id="cntQuests">0</span></button>
+      <button class="tab" data-tab="rewards">Reward Boxes <span class="count" id="cntRewards">0</span></button>
+      <button class="tab" data-tab="tasks">Task &amp; Dialogue Flags <span class="count" id="cntTasks">0</span></button>
+      <button class="tab" data-tab="player">Player &amp; Inventory</button>
+      <button class="tab" data-tab="inspect">Raw &amp; FModel Import</button>
+    </div>
+
+    <div id="tab-quests" class="tab-panel"></div>
+    <div id="tab-rewards" class="tab-panel hidden"></div>
+    <div id="tab-tasks" class="tab-panel hidden"></div>
+    <div id="tab-player" class="tab-panel hidden"></div>
+    <div id="tab-inspect" class="tab-panel hidden"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // Pre-baked Early Access Quest Catalog (92 quests from FModel exports)
+  // Schema per BP_Quest_*_C:
+  //   t: title, g: generalObjective, id: QuestID, m: 1=Main/0=Side, s: startState
+  //   st: { stateId: { d?: desc, t?: 'Success'|'Failure', b?: [branchIds] } }
+  //   br: { branchId: { to: destStateId, tk: [{ n: desc, ty: type, q?: qty, r?: retroactive, o?: optional, rw?: [pool, key], h?: hint }] } }
+  //   nx?: [nextQuestClassNames], rw?: [{ p: pool, k: key }]
+  // =========================================================================
+  const QUEST_DB = {"BP_Quest_EA_Main_IntoTheDark_Bunker_C":{"t":"Into the Dark","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"I found the entrance checkpoint to the Bunker. It’s still standing, barely.","b":["QuestBranch_1a"]},"QuestState_6":{"d":"What they did to those people is terryfing. Someone should hear what happened.","b":["QuestBranch_19"]},"QuestState_2":{"d":"There are signs of a struggle in the checkpoint. Something happened here.","b":["QuestBranch_143"]},"QuestState_4":{"d":"The path leads upward. I should continue climbing.","b":["QuestBranch_169"]},"QuestState_5":{"d":"I'm on the Bunker's balcony now. The facility is hauntingly silent.","b":["QuestBranch_15"]},"QuestState_1":{"b":["QuestBranch_1a"]},"QuestState_7":{"d":"I've uncovered more recordings. They speak of betrayal, fear, and loss.","t":"Success"}},"br":{"QuestBranch_143":{"to":"QuestState_4","tk":[{"n":"Go up through Bunker Checkpoint","ty":"LocationFind","h":"DA_QL_BunkerCheckpointStairs"},{"n":"Search Bunker Checkpoint for information","ty":"Interact","r":1}]},"QuestBranch_15":{"to":"QuestState_6","tk":[{"n":"Find recording #1","ty":"Interact","r":1},{"n":"Find recording #2","ty":"Interact","r":1},{"n":"Find recording #3","ty":"Interact","r":1},{"n":"Find recording #4","ty":"Interact","r":1},{"n":"Defeat encountered moon cultists","ty":"NPC_Kill","o":1}]},"QuestBranch_169":{"to":"QuestState_5","tk":[{"n":"Go up to the Main Bunker","ty":"LocationFind","h":"DA_QL_Bunker_Balcony2"},{"n":"Get warmer gear to venture into the Bunker","ty":"GetMinimumColdResistance","o":1},{"n":"Search the surroundings for next recording","ty":"Interact","r":1,"o":1}]},"QuestBranch_19":{"to":"QuestState_7","tk":[{"n":"Report back to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_EA_Side_IntoTheDark"}]},"QuestBranch_1a":{"to":"QuestState_2","tk":[{"n":"Enter Bunker Checkpoint","ty":"LocationFind","h":"DA_QL_The_Bunker_Checkpoint"}]},"QuestBranch_72":{"to":"QuestState_1","tk":[{"n":"Talk: Anna_ IntoTheDark","ty":"NPC_Talk","o":1,"h":"DA_QuestDialogue_Anna_EA_Side_IntoTheDark_Introduction"}]}},"g":"Uncover the secrets hidden inside the abandoned Bunker.","id":"IntotheDark"},"BP_Quest_EA_Side_HopesAndDreams_Bunker_C":{"t":"Hopes and Dreams","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"I discovered broken recorders near the Bunker entrance. Voices of those who never made it inside. I need to find them all.","b":["QuestBranch_65"]},"QuestState_Final":{"t":"Success"}},"br":{"QuestBranch_65":{"to":"QuestState_Final","tk":[{"n":"Collect recording #1","ty":"ListenToRecording","r":1},{"n":"Collect recording #2","ty":"ListenToRecording","r":1},{"n":"Collect recording #3","ty":"ListenToRecording","r":1},{"n":"Find the radio transmission","ty":"ListenToRadioMessage","r":1}]}},"g":"Recover the lost messages from desperate families near the Bunker.","id":"hopesanddreams"},"BP_Quest_EA_Main_Anna_BreakTheRadioSilence_C":{"t":"Breaking the Radio Silence","m":1,"s":"State_1_HCF_Start","st":{"State_1_HCF_Start":{"d":"I have to ask Anna about any nearby radio tower so that I can listen to the next message from Icarus.","b":["QuestBranch_81a"]},"QuestState_4":{"d":"Anna heard Icarus' message and wants to talk about it.","b":["QuestBranch_81"]},"QuestState_Success":{"t":"Success"},"QuestState_5":{"d":"Anna shared blueprints for the new set of clothes.","b":["QuestBranch_21"]},"QuestState_2a":{"d":"Anna left me the key to the Church's tower in the room upstairs...","b":["QuestBranch_139"]},"QuestState_2":{"d":"I need to repair the stairs and find the locked room on the roof.","b":["QuestBranch_roofchurch"]},"QuestState_5cloth":{"d":"I could use better gear for the journey ahead...","b":["QuestBranch_11"]},"QuestState_6":{"d":"To receive the next signal from Icarus, I have to find Logan. Anna might have an idea how to do just that.","b":["QuestBranch_54"]},"QuestState_3":{"d":"Looks like someone smashed the radio. I need to repair it and check for any messages from Icarus.","b":["QuestBranch_RadioHC"]}},"br":{"QuestBranch_81a":{"to":"QuestState_2a","tk":[{"n":"Talk to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_EA_Main_03"}]},"QuestBranch_11":{"to":"QuestState_6","tk":[{"n":"Craft Hybrid Boots","ty":"ItemCraft"},{"n":"Craft Hybrid Gloves","ty":"ItemCraft"},{"n":"Craft a Hybrid Hat","ty":"ItemCraft"},{"n":"Craft a Hybrid Jacket","ty":"ItemCraft"},{"n":"Craft Hybrid Pants","ty":"ItemCraft"}]},"QuestBranch_139":{"to":"QuestState_2","tk":[{"n":"Get the key to the Church's tower","ty":"ItemCollectReward","r":1,"rw":["DA_RewardPool_Anna_HC","AnnaMainQuestBPKey"],"h":"AnnaMainQuestBPKey"}]},"QuestBranch_21":{"to":"QuestState_5cloth","tk":[{"n":"Collect the blueprints from Anna.","ty":"ItemCollectReward","rw":["DA_RewardPool_Anna_HC","BreakTheRadioReward"],"h":"BreakTheRadioReward"}]},"QuestBranch_RadioHC":{"to":"QuestState_4","tk":[{"n":"Renovate the radio","ty":"Renovate","r":1},{"n":"Listen to the message from Icarus","ty":"ListenToRadioMessage","r":1}]},"QuestBranch_54":{"to":"QuestState_Success","tk":[{"n":"Ask Anna about the next tower","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_EA_FinnTowerStart"}]},"QuestBranch_roofchurch":{"to":"QuestState_3","tk":[{"n":"Repair the Stairs to the roof","ty":"Renovate","r":1},{"n":"Reach the church's roof","ty":"OpenDoor","r":1}]},"QuestBranch_81":{"to":"QuestState_5","tk":[{"n":"Talk to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_RadioQEnd"}]}},"g":"Listen to the message from Icarus","id":"BreakTheRadioSilence"},"BP_Quest_EA_Main_Anna_HouseCampFlipper_C":{"t":"House Camp Flipper","m":1,"s":"State_1_HCF_Start","st":{"State_1_HCF_Start":{"d":"Might need some scrap to fix the walls. Anna told me to ask Sean for some.","b":["QuestBranch_1start"]},"QuestState_2aad":{"d":"Time to secure the walls around House Camp.","b":["QuestBranch_6"]},"QuestState_End":{"t":"Success"},"QuestState_2as":{"d":"Sean left the materials in the container at his place.","b":["QuestBranch_9"]},"QuestState_3":{"d":"I need to disassemble all the junk I got from Sean.","b":["QuestBranch_74"]},"QuestState_4":{"d":"I can use all this scrap to craft new tools.","b":["QuestBranch_27"]},"QuestState_5":{"d":"Different ingredient combinations produce dishes with various effects. Time to get cooking!","b":["QuestBranch_41"]},"QuestState_6":{"d":"I'll finally be able to cook and enjoy more elaborate meals!","b":["QuestBranch_130"]},"QuestState_7":{"d":"These tools will help me gather even more resources from around here.","b":["QuestBranch_426"]},"QuestState_Report":{"d":"I need to tell Anna that I've fixed the walls. All this walking around might've been worth it after all!","b":["QuestBranch_42"]}},"br":{"QuestBranch_426":{"to":"QuestState_2aad","tk":[{"n":"Craft the Scrap Axe","ty":"ItemCraft","r":1},{"n":"Craft a Scrap Pickaxe","ty":"ItemCraft","r":1},{"n":"Craft a Scrap Shiv","ty":"ItemCraft","r":1}]},"QuestBranch_130":{"to":"QuestState_5","tk":[{"n":"Build a Stove","ty":"Build"}]},"QuestBranch_1start":{"to":"QuestState_2as","tk":[{"n":"Visit Sean","ty":"NPC_Talk","h":"DA_QuestDialogue_Sean_IntroMQ"}]},"QuestBranch_27":{"to":"QuestState_7","tk":[{"n":"Unlock the Scrap Axe","ty":"RecipeUnlock"},{"n":"Unlock the Scrap Pickaxe","ty":"RecipeUnlock"},{"n":"Unlock the Scrap Shiv","ty":"RecipeUnlock"}]},"QuestBranch_41":{"to":"QuestState_End","tk":[{"n":"Cook a Dish with any two ingredients","ty":"ItemCook"}]},"QuestBranch_42":{"to":"QuestState_6","tk":[{"n":"Report back to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_EA_Side_HouseCampFlipper1"},{"n":"Collect the blueprints from Anna.","ty":"ItemCollectReward","rw":["DA_RewardPool_Anna_HC","WallRepairsReward"],"h":"WallRepairsReward"}]},"QuestBranch_6":{"to":"QuestState_Report","tk":[{"n":"Renovate the wall near Gate D","ty":"Renovate","r":1},{"n":"Renovate the wall facing the Solar Facility","ty":"Renovate","r":1},{"n":"Renovate the wall near Gate B","ty":"Renovate","r":1},{"n":"Renovate the wall facing the Technocrats Colony","ty":"Renovate","r":1}]},"QuestBranch_74":{"to":"QuestState_4","tk":[{"n":"Disassemble the Metal Junk","ty":"ItemRecycle","q":10}]},"QuestBranch_9":{"to":"QuestState_3","tk":[{"n":"Collect the resources","ty":"ItemCollectReward","rw":["DA_RewardPool_Sean","AnnaScrap"],"h":"AnnaScrap"}]}},"g":"Renovate the walls of House Camp","id":"HouseCampFlipper","nx":["BP_Quest_EA_Main_Anna_BreakTheRadioSilence_C"],"rw":[{"p":"DA_RewardPool_Anna_HC","k":"WallRepairsReward"}]},"BP_Quest_EA_Main_Anna_TowerOfFinn_C":{"t":"Tower of Finn","m":1,"s":"State_1_RadioTower_Start","st":{"State_1_RadioTower_Start":{"d":"Finn went to repair the tower near House Camp and never returned. If he's still alive, he may know Logan's whereabouts.","b":["QuestBranch_139"]},"QuestState_1":{"d":"I found the abandoned radio tower on the outskirts of House Camp. Hopefully I can find Finn there.","b":["QuestBranch_21"]},"QuestState_Success":{"t":"Success"}},"br":{"QuestBranch_139":{"to":"QuestState_1","tk":[{"n":"Go to the Improvised Radio Tower","ty":"LocationFind","r":1,"h":"DA_QL_ImprovisedRadioTower"}]},"QuestBranch_21":{"to":"QuestState_Success","tk":[{"n":"Reach the tower's top and find Finn.","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Scavenger_ImprovisedRadioTower"}]}},"g":"Reach Finn","id":"RadioTower","nx":["BP_Quest_EA_Side_First_LoganBoyce_C"]},"BP_Quest_EA_Side_Anna_AnnasDelieveryService_C":{"t":"BP_Quest_EA_Side_Anna_AnnasDelieveryService_C","m":0,"s":"State_1_Start_Anna","st":{"State_1_Start_Anna":{"b":["QuestBranch_33"]},"QuestState_10":{"d":"Time to give the dishes to Robyn. I should find her in the camp near the place I woke up first.","b":["QuestBranch_84"]},"QuestState_11":{"d":"Report to Anna for some great rewards.","b":["QuestBranch_117"]},"QuestState_13":{"t":"Success"},"QuestState_9":{"d":"Cooking time! Might ask Anna (or Robyn?) for some tips...","b":["QuestBranch_58"]}},"br":{"QuestBranch_117":{"to":"QuestState_13","tk":[{"n":"Report back to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_EA_Side_DelieveryServiceEnd"}]},"QuestBranch_33":{"to":"QuestState_9","tk":[{"n":"Hunt for Raw Meat","ty":"ItemFind","q":4},{"n":"Find Potatoes","ty":"ItemFind","q":4},{"n":"Find Herbs","ty":"ItemFind","q":4},{"n":"Find Edible Roots","ty":"ItemFind","q":4}]},"QuestBranch_58":{"to":"QuestState_10","tk":[{"n":"Cook Healing Dish","ty":"ItemFind","q":2},{"n":"Cook Warming Dish","ty":"ItemFind","q":2},{"n":"Cook Energy Dish","ty":"ItemFind","q":2},{"n":"Cook Ultradish","ty":"ItemFind","q":2}]},"QuestBranch_84":{"to":"QuestState_11","tk":[{"n":"Talk to Robyn and give her the Dishes","ty":"NPC_Talk","h":"DA_QuestDialogue_Robyn_EA_Side_DelieveryServiceEnd"}]}},"id":"AnnasDelieveryService"},"BP_Quest_EA_Side_Anna_LostConnections_C":{"t":"Lost Connection","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"I should talk to Sean, Brian's father. He should help me clean up the recording.","b":["QuestBranch_19"]},"State_3_AfterRadio":{"d":"The recording mentioned a place where children used to play. I should find it and look for another message from Connie.","b":["QuestBranch_11A"]},"QuestState_1a":{"d":"Sean mentioned an old radio setup location. It might be where the mysterious signals are coming from now. I should investigate that spot for clues.","b":["QuestBranch_2"]},"QuestState_11":{"d":"I need to decide whether to tell Sean about his son's fate.","b":["QuestBranch_47"]},"QuestState_ReportLast":{"d":"After that difficult conversation, my work here seems finished. I should get back to Anna.","b":["QuestBranch_51"]},"State_ReportAnna":{"d":"After discovering the truth about Brian and the Moon Cult, I should report back to Anna.","b":["QuestBranch_167x"]},"QuestState_2":{"d":"I found a recording from someone named Connie.","b":["QuestBranch_12"]},"QuestState_4":{"d":"Connie's clue points to a specific building. I need to locate it to continue following this trail.","b":["QuestBranch_11"]},"QuestState_5":{"d":"There's a building with a good vantage point. The next recording should be on the rooftop. I need to find a way up there.","b":["QuestBranch_61"]},"QuestState_6":{"d":"The recording points to a torn-down house at the edge of House Camp. I should investigate that area thoroughly.","b":["QuestBranch_111"]},"QuestState_7":{"d":"Now it's time to gather some clues about Brian's whereabouts.","b":["QuestBranch_138"]},"State_Final_Success":{"t":"Success"},"QuestState_9":{"d":"Anna left some rewards for me in a box nearby. I should collect them.","b":["QuestBranch_9x"]}},"br":{"QuestBranch_11":{"to":"QuestState_5","tk":[{"n":"Find the building in the area matching the description","ty":"LocationFind","r":1,"h":"DA_QL_ConniesFavouritePlace_HS_EA"}]},"QuestBranch_9":{"to":"QuestState_11","tk":[{"n":"ItemCollectReward","ty":"ItemCollectReward"}]},"QuestBranch_11A":{"to":"QuestState_4","tk":[{"n":"Find the abandoned playground","ty":"LocationFind","h":"DA_QL_ConniesBox_HS_EA"},{"n":"Listen to the found recording","ty":"Interact","r":1}]},"QuestBranch_111":{"to":"QuestState_7","tk":[{"n":"Go to the location mentioned in the recording","ty":"LocationFind","r":1,"h":"DA_QL_BriansLastPlace_HS_EA"}]},"QuestBranch_12":{"to":"State_3_AfterRadio","tk":[{"n":"Listen to the recording","ty":"Interact","r":1}]},"QuestBranch_167x":{"to":"QuestState_11","tk":[{"n":"Report back to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_EA_Side_01"}]},"QuestBranch_19":{"to":"QuestState_1a","tk":[{"n":"Talk to Brian's father, Sean","ty":"NPC_Talk","h":"DA_QuestDialogue_Sean_Intro"}]},"QuestBranch_2":{"to":"QuestState_2","tk":[{"n":"Reach the place Brian was last seen","ty":"LocationFind","r":1,"h":"DA_QL_BriansRadioHouse_HS_EA"},{"n":"Find any clues","ty":"LocationFind","r":1,"h":"DA_QL_BriansRadio_HS_EA"}]},"QuestBranch_47":{"to":"QuestState_ReportLast","tk":[{"n":"Speak with Sean about Brian's disappearance","ty":"NPC_Talk","h":"DA_QuestDialogue_Sean_Outro"}]},"QuestBranch_51":{"to":"QuestState_9","tk":[{"n":"Talk to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_EA_Side_02"}]},"QuestBranch_61":{"to":"QuestState_6","tk":[{"n":"Reach the rooftop","ty":"LocationFind","r":1,"h":"DA_QL_ConniesFavouritePlace1_HS_EA"},{"n":"Find and listen to the recording from Connie","ty":"Interact","r":1}]},"QuestBranch_138":{"to":"State_ReportAnna","tk":[{"n":"Look for hints regarding Brian's disappearance","ty":"Interact","r":1},{"n":"Find any clues","ty":"Interact","r":1},{"n":"Look for the hidden recording","ty":"Interact","r":1,"o":1}]},"QuestBranch_9x":{"to":"State_Final_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Anna_HC","LostConnectionsRegular"],"h":"LostConnectionsRegular"}]}},"g":"Find out what happened to Brian from House Camp.","id":"LostConnections"},"BP_Quest_EA_Main_03_HouseCamp_C":{"t":"BP_Quest_EA_Main_03_HouseCamp_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"New Chapter for me","b":["QuestBranch_65"]},"QuestState_Final":{"t":"Success"},"QuestState_1":{"b":["QuestBranch_13"]},"QuestState_2":{"b":["QuestBranch_71A"]},"QuestState_3":{"b":["QuestBranch_71"]},"QuestState_6":{"b":["QuestBranch_36"]}},"br":{"QuestBranch_71":{"to":"QuestState_6","tk":[{"n":"Ask Anna to reveal Blueprint's location.","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Anna_EA_Side_HouseCampFlipper2"}]},"QuestBranch_13":{"to":"QuestState_2","tk":[{"n":"Reach The Church","ty":"LocationFind","r":1,"h":"DA_QL_Church"}]},"QuestBranch_36":{"to":"QuestState_Final","tk":[{"n":"Find Chemical Heater Blueprint","ty":"ItemFind","r":1},{"n":"Listen to the Radio Message from Robyn","ty":"ListenToRadioMessage"},{"n":"Get the key from Anna's box","ty":"ItemFind","o":1}]},"QuestBranch_65":{"to":"QuestState_1","tk":[{"n":"Find House Camp","ty":"LocationFind","r":1,"h":"DA_QL_HouseCamp"}]},"QuestBranch_71A":{"to":"QuestState_3","tk":[{"n":"Talk to Anna Ivaschenko, leader of House Camp","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Anna_Introduction"}]}},"g":"Find House Camp","id":"pathtofollow"},"BP_Quest_EA_Side_01_OldVers_C":{"t":"BP_Quest_EA_Side_01_OldVers_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"Apparently House Camp is something worth seeing. The road is not an easy one and leads through the cave...","b":["QuestBranch_69"]},"QuestState_Final":{"t":"Success"},"QuestState_2":{"b":["QuestBranch_19"]},"QuestState_5":{"b":["QuestBranch_97"]},"QuestState_7":{"b":["QuestBranch_65"]},"QuestState_8":{"b":["QuestBranch_125"]}},"br":{"QuestBranch_125":{"to":"QuestState_2","tk":[{"n":"Locate the Church","ty":"LocationFind","h":"DA_QL_Church"}]},"QuestBranch_19":{"to":"QuestState_Final","tk":[{"n":"Talk to Anna Ivaschenko, leader of House Camp","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Anna_Introduction"}]},"QuestBranch_65":{"to":"QuestState_8","tk":[{"n":"Reach House Camp's Outskirts","ty":"LocationFind","r":1,"h":"DA_QL_TheWayHome"}]},"QuestBranch_69":{"to":"QuestState_5","tk":[{"n":"Reach the cave's exit","ty":"LocationFind","h":"DA_QL_CaveExitRoadtoHC"}]},"QuestBranch_97":{"to":"QuestState_7","tk":[{"n":"Go through the woods","ty":"LocationFind","h":"DA_QL_HuntersGlade"}]}},"g":"Reach the outskirts of the House Camp","id":"thweayhome","nx":["BP_Quest_EA_Side_02_GPSolarFields_C"]},"BP_Quest_EA_Side_02_GoingPlacesHC_C":{"t":"BP_Quest_EA_Side_02_GoingPlacesHC_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"Apparently House Camp is something worth seeing. It's in the direction of Solar Checkpoint...","b":["QuestBranch_65"]},"QuestState_Final":{"t":"Success"},"QuestState_2":{"b":["QuestBranch_19"]},"QuestState_8":{"b":["QuestBranch_125"]}},"br":{"QuestBranch_125":{"to":"QuestState_2","tk":[{"n":"Locate the Church","ty":"LocationFind","r":1,"h":"DA_QL_Church"}]},"QuestBranch_19":{"to":"QuestState_Final","tk":[{"n":"Talk to Anna Ivaschenko, leader of House Camp","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Anna_Introduction"}]},"QuestBranch_65":{"to":"QuestState_8","tk":[{"n":"Reach House Camp's Outskirts","ty":"LocationFind","r":1,"h":"DA_QL_HouseCamp"}]}},"g":"Reach House Camp","id":"goingplacesHC"},"BP_Quest_EA_Side_03_Disassembler_C":{"t":"BP_Quest_EA_Side_03_Disassembler_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"Rusty, one of House Camp's survivors asked for Disassembly Bench. There's a box with the blueprints near him. And there's some Shiv to... disassembly.","b":["QuestBranch_136"]},"QuestState_Final":{"t":"Success"},"QuestState_3":{"d":"The sacred Disassembly knowledge must be passed on.","b":["QuestBranch_103"]},"QuestState_21":{"d":"It's worth testing out...","b":["QuestBranch_27"]},"QuestState_1":{"d":"Time to build the Bench somewhere in the House Camp. Good opportunity to build a base around here!","b":["QuestBranch_61"]},"QuestState_4":{"d":"The tutoring turned out to be quite profitable!","b":["QuestBranch_149"]}},"br":{"QuestBranch_103":{"to":"QuestState_4","tk":[{"n":"Tell Rusty how to use Disassembly Bench","ty":"NPC_Talk","h":"DA_QuestDialogue_DisassemblyDone"}]},"QuestBranch_136":{"to":"QuestState_1","tk":[{"n":"Pick up the blueprints for the Disassembly Bench","ty":"RecipeUnlock"}]},"QuestBranch_149":{"to":"QuestState_Final","tk":[{"n":"Claim the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Rusty","DisassemblyReward"],"h":"DisassemblyReward"}]},"QuestBranch_27":{"to":"QuestState_3","tk":[{"n":"Use Disassembly Bench","ty":"TurnOn_Station"}]},"QuestBranch_61":{"to":"QuestState_21","tk":[{"n":"Build Disassembly Bench","ty":"Build"}]}},"g":"Use Disassembly Bench in House Camp","id":"disassembler1"},"BP_Quest_EA_Side_04_Repairing_C":{"t":"BP_Quest_EA_Side_04_Repairing_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"Rusty has another problem. This time he needs to repair something and asks for help. The blueprints to Repair Station should be in the box near him.","b":["QuestBranch_136"]},"QuestState_Final":{"t":"Success"},"QuestState_3":{"d":"Rusty needs his Knife back.","b":["QuestBranch_103"]},"QuestState_21":{"d":"I need to repair Rusty's broken MetalKnife","b":["QuestBranch_27"]},"QuestState_1":{"d":"Time to build the Station somewhere in the House Camp.","b":["QuestBranch_61"]},"QuestState_4":{"d":"That repair turned out to be quite profitable!","b":["QuestBranch_149"]}},"br":{"QuestBranch_103":{"to":"QuestState_4","tk":[{"n":"Give Metal Knife back to Rusty","ty":"ItemGive"}]},"QuestBranch_136":{"to":"QuestState_1","tk":[{"n":"Pick the Broken Knife and blueprints to Repair Bench","ty":"ItemCollectReward","rw":["DA_RewardPool_Rusty","RepairStationBP"],"h":"RepairStationBP"}]},"QuestBranch_149":{"to":"QuestState_Final","tk":[{"n":"Claim the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Rusty","RepairReward"],"h":"RepairReward"}]},"QuestBranch_27":{"to":"QuestState_3","tk":[{"n":"Use the Repair Station","ty":"TurnOn_Station"}]},"QuestBranch_61":{"to":"QuestState_21","tk":[{"n":"Build Repair Station","ty":"Build"}]}},"g":"Repair Broken Knife for Rusty","id":"repairingquest"},"BP_Quest_EA_Side_05_Tailoring_C":{"t":"BP_Quest_EA_Side_05_Tailoring_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"Need to pick up the blueprints","b":["QuestBranch_136"]},"QuestState_Final":{"t":"Success"},"QuestState_3":{"d":"Cole needs Renegade's Helmet.","b":["QuestBranch_103"]},"QuestState_21":{"d":"Time to craft Renegade's Helmet in Tailoring Bench.","b":["QuestBranch_27"]},"QuestState_1":{"d":"Time to build the Bench somewhere in the House Camp. Good opportunity to build a base around here!","b":["QuestBranch_61"]},"QuestState_4":{"d":"Now Cole can show off as much as he wants!","b":["QuestBranch_149"]}},"br":{"QuestBranch_103":{"to":"QuestState_4","tk":[{"n":"Give Renegade's COAT [Placeholder!!!] to Cole","ty":"NPC_Talk","h":"DA_QuestDialogue_Cole_QuestTailoringEnd"}]},"QuestBranch_136":{"to":"QuestState_1","tk":[{"n":"Pick up the blueprints for the Tailoring Bench","ty":"RecipeUnlock"},{"n":"Pick up the blueprints for Renegade's Coat","ty":"RecipeUnlock"}]},"QuestBranch_149":{"to":"QuestState_Final","tk":[{"n":"Claim the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Sean","Quest_1_Reward"],"h":"Quest_1_Reward"}]},"QuestBranch_27":{"to":"QuestState_3","tk":[{"n":"Craft Renegade's Coat","ty":"ItemFind"}]},"QuestBranch_61":{"to":"QuestState_21","tk":[{"n":"Build Tailoring Bench","ty":"Build"}]}},"g":"Craft Renegade's Helmet for Cole","id":"tinkertailorquest"},"BP_Quest_EA_Side_06_Stove_C":{"t":"BP_Quest_EA_Side_06_Stove_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"Rusty, one of House Camp's survivors asked for Disassembly Bench. There's a box with the blueprints near him. And there's some Shiv to... disassembly.","b":["QuestBranch_136"]},"QuestState_Final":{"t":"Success"},"QuestState_3":{"d":"Time to show the dish to the \"professional\"","b":["QuestBranch_103"]},"QuestState_21":{"d":"Time to cook!","b":["QuestBranch_27"]},"QuestState_1":{"d":"Time to build the Stove, how exciting!","b":["QuestBranch_61"]},"QuestState_4":{"d":"The cooking turned out to be quite profitable!","b":["QuestBranch_149"]}},"br":{"QuestBranch_103":{"to":"QuestState_4","tk":[{"n":"Give Ultra Dish to Cole","ty":"NPC_Talk","h":"DA_QuestDialogue_StoveEnd"}]},"QuestBranch_136":{"to":"QuestState_1","tk":[{"n":"Pick up the blueprints for the Stove","ty":"RecipeUnlock"}]},"QuestBranch_149":{"to":"QuestState_Final","tk":[{"n":"Claim the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Sean","Quest_2_Reward"],"h":"Quest_2_Reward"}]},"QuestBranch_27":{"to":"QuestState_3","tk":[{"n":"Make Ultra Dish (H/W/E)","ty":"ItemFind"}]},"QuestBranch_61":{"to":"QuestState_21","tk":[{"n":"Build a Stove","ty":"Build"}]}},"g":"Use the Stove to cook Ultra Dish","id":"stovequest"},"BP_Quest_EA_Side_LowGradeFuel_C":{"t":"Fading light","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"The church in House Camp is struggling to keep its heaters running through the cold. The caretaker is searching for anyone willing to bring Low-Grade Fuel.","b":["QuestBranch_42"]},"QuestState_3":{"d":"The church caretaker in House Camp waits for some low-grade fuel...","b":["QuestBranch_81"]},"State_5_Success":{"t":"Success"}},"br":{"QuestBranch_42":{"to":"QuestState_3","tk":[{"n":"Craft Low-Grade Fuel","ty":"ItemFind","q":5}]},"QuestBranch_81":{"to":"State_5_Success","tk":[{"n":"Give the Low-Grade Fuel to the church's caretaker","ty":"NPC_Talk","h":"DA_QuestDialogue_LowGradeFuel_Bind"}]}},"g":"Deliver Low-Grade Fuel to the church caretaker","id":"LowGradeFuelQuest"},"BP_Quest_EA_Side_01_RunRabbitRun_C":{"t":"BP_Quest_EA_Side_01_RunRabbitRun_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"Killing a deer without bow would be a tough task...","b":["QuestBranch_60"]},"State_2_RabbitArea":{"b":["QuestBranch_51"]},"State_5_TakeReward":{"b":["QuestBranch_35"]},"State_3_KilledTheRabbit":{"d":"Time to wait for rabbit to get caught!","b":["QuestBranch_38"]},"State_4_AquiredTheMeat":{"b":["QuestBranch_27"]},"State_5_Success":{"t":"Success"}},"br":{"QuestBranch_27":{"to":"State_5_TakeReward","tk":[{"n":"DA_QuestDialogue_EA_HC_Skinwalker_RabbitQuest","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_HC_Skinwalker_RabbitQuest"}]},"QuestBranch_35":{"to":"State_5_Success","tk":[{"n":"Collect your reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_1_Rabbit"],"h":"Hunting_1_Rabbit"}]},"QuestBranch_38":{"to":"State_4_AquiredTheMeat","tk":[{"n":"Leave the area and return later for the prey","ty":"AnimalKill"}]},"QuestBranch_51":{"to":"State_3_KilledTheRabbit","tk":[{"n":"Construct Rabbit Trap and place near rabbit area","ty":"Build"}]},"QuestBranch_60":{"to":"State_2_RabbitArea","tk":[{"n":"DA_Item_RabbitTrap_","ty":"ItemFind","r":1}]}},"id":"RunRabbitRun"},"BP_Quest_EA_Side_02_OhRats_C":{"t":"BP_Quest_EA_Side_02_OhRats_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_60"]},"State_2_RabbitArea":{"b":["QuestBranch_51"]},"State_3_KilledTheDear":{"d":"Use the knife to skin the deer.","b":["QuestBranch_38"]},"State_4_AquiredTheMeat":{"b":["QuestBranch_27"]},"State_5_Success":{"t":"Success"}},"br":{"QuestBranch_27":{"to":"State_5_Success","tk":[{"n":"DA_QuestDialogue_EA_HC_Skinwalker_RatQuest","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_HC_Skinwalker_RatQuest"}]},"QuestBranch_38":{"to":"State_4_AquiredTheMeat","tk":[{"n":"Pick up the Rat","ty":"AnimalKill"},{"n":"Shake the rat","ty":"AnimalKill","o":1}]},"QuestBranch_51":{"to":"State_3_KilledTheDear","tk":[{"n":"Construct Rabbit Trap and place near rabbit area","ty":"Build"}]},"QuestBranch_60":{"to":"State_2_RabbitArea","tk":[{"n":"DA_Item_RatTrap","ty":"ItemFind","r":1}]}},"id":"RunRabbitRun"},"BP_Quest_EA_Side_03_OhDeer_C":{"t":"BP_Quest_EA_Side_03_OhDeer_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_11"]},"QuestState_1":{"d":"Found the Great Deer. Now just need to be sneaky about it.","b":["QuestBranch_51"]},"State_3_KilledTheDear":{"d":"Need a trophy to show Skinwalker.","b":["QuestBranch_38"]},"State_4_AquiredTheMeat":{"d":"Show-off time!","b":["QuestBranch_27"]},"State_5_Success":{"d":"Looks like Skinwalker was impressed.","t":"Success"}},"br":{"QuestBranch_11":{"to":"QuestState_1","tk":[{"n":"Find Skiwalker's deers area","ty":"LocationFind","h":"DA_QuestLocation_SkinwalkersGreatDeer_EA"}]},"QuestBranch_27":{"to":"State_5_Success","tk":[{"n":"Bring Raw Meat to Anna","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_HC_Skinwalker_DeerQuest"}]},"QuestBranch_38":{"to":"State_4_AquiredTheMeat","tk":[{"n":"DA_Accessory_SkinwalkerTrophy","ty":"ItemFind","r":1}]},"QuestBranch_51":{"to":"State_3_KilledTheDear","tk":[{"n":"Hunt a deer","ty":"AnimalKill","r":1}]}},"id":"OhDeer_EA"},"BP_Quest_EA_Side_Skinwalker_00_TrialOfCold_C":{"t":"Rise Above The Cold","m":0,"s":"State_1_Start_SkinwalkersChallenge","st":{"State_1_Start_SkinwalkersChallenge":{"d":"I should take the key and head for the Cold Zone in House Camp. The one with the water tower.","b":["QuestBranch_10"]},"QuestState_1":{"d":"Skinwalker challenged me to prove my worth. He hid a special trophy somewhere in House Camp's Cold Zone. If I can retrieve it, I might earn his respect.","b":["QuestBranch_61"]},"QuestState_2":{"d":"The suitcase must be somewhere in this frozen wilderness. I should search thoroughly despite the harsh conditions.","b":["QuestBranch_108"]},"QuestState_4":{"d":"I've got the trophy. Time to return to Skinwalker and show him what I'm capable of.","b":["QuestBranch_142"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_10":{"to":"QuestState_1","tk":[{"n":"Take the key from Skinwalker's box","ty":"ItemFind","r":1}]},"QuestBranch_108":{"to":"QuestState_4","tk":[{"n":"Find and open the box, get Skinwalker's trophy","ty":"ItemFind"}]},"QuestBranch_142":{"to":"QuestState_7","tk":[{"n":"Report back to Skinwalker and collect the reward","ty":"NPC_Talk","h":"DA_QuestDialogue_SkinwalkersColdZoneEnd"}]},"QuestBranch_61":{"to":"QuestState_2","tk":[{"n":"Go to the Cold Zone in the center of House Camp","ty":"LocationFind","r":1,"h":"DA_QuestLocation_SkinwalkersColdZone_EA"}]}},"g":"Find Skinwalker's trophy in House Camp's Cold Zone","id":"BP_Quest_EA_Side_00_HC_Skinwalker"},"BP_Quest_EA_Main_01_NewBeginning_C":{"t":"A New Beginning","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"That was a risky fall. Anders is right, I should find some wood.","b":["QuestBranch_65"]},"QuestState_1":{"d":"With wood and stones ready, it’s finally possible to put together a proper campfire.","b":["QuestBranch_5"]},"QuestState_13":{"d":"At least there’s something to burn. Now all that’s missing are some stones to keep the fire under control.","b":["QuestBranch_140"]},"QuestState_2":{"d":"The fire brings some relief, but the body is still drained.","b":["QuestBranch_29"]},"QuestState_21":{"t":"Success"},"QuestState_3":{"d":"Crude, but effective. At least now gathering won’t be such a struggle.","b":["QuestBranch_71"]},"QuestState_4":{"d":"With the right tools ready, more solid materials are finally within reach.","b":["QuestBranch_101"]},"QuestState_5":{"d":"The basic equipment is complete. There’s no reason to stay out in the cold any longer.","b":["QuestBranch_22"]},"QuestState_6":{"d":"Strength slowly returns. Time to focus on proper tools instead of bare hands.","b":["QuestBranch_41"]},"QuestState_7":{"d":"Will need some kind of weapon in case of a fight. I should craft myself a bow.","b":["QuestBranch_131"]}},"br":{"QuestBranch_101":{"to":"QuestState_5","tk":[{"n":"Craft a Stone Shiv","ty":"ItemFind","r":1}]},"QuestBranch_131":{"to":"QuestState_21","tk":[{"n":"Unlock the rope from the blueprint tree","ty":"RecipeUnlock"},{"n":"Craft a Crude Bow","ty":"ItemFind","r":1}]},"QuestBranch_140":{"to":"QuestState_1","tk":[{"n":"Find Stone","ty":"ItemFind","q":3,"r":1}]},"QuestBranch_22":{"to":"QuestState_7","tk":[{"n":"Open the Cabin Door","ty":"OpenDoor","r":1}]},"QuestBranch_29":{"to":"QuestState_6","tk":[{"n":"Warm Yourself Up","ty":"TurnOn_Station","r":1}]},"QuestBranch_41":{"to":"QuestState_3","tk":[{"n":"Craft a Stone Pickaxe","ty":"ItemFind","r":1}]},"QuestBranch_5":{"to":"QuestState_2","tk":[{"n":"Build a Campfire","ty":"Build","r":1}]},"QuestBranch_65":{"to":"QuestState_13","tk":[{"n":"Find Wood","ty":"ItemFind","q":3,"r":1}]},"QuestBranch_71":{"to":"QuestState_4","tk":[{"n":"Craft a Stone Axe","ty":"ItemFind","r":1}]}},"g":"Find the nearest shelter.","id":"NewBeginning","nx":["BP_Quest_EA_Main_02_C"]},"BP_Quest_EA_Main_02_C":{"t":"Feel The Heat","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"Anders mentioned a cave that leads to Horizon. I should check it out.","b":["QuestBranch_15"]},"QuestState_10":{"d":"According to Anders, the village ahead is Horizon. I should take a look.","b":["QuestBranch_38"]},"QuestState_21":{"t":"Success"},"QuestState_3":{"d":"I’ve reached the village. I should find the leader and talk to them.","b":["QuestBranch_71"]},"QuestState_9":{"d":"This must be the cave. Now I need to find a way out.","b":["QuestBranch_45"]}},"br":{"QuestBranch_15":{"to":"QuestState_9","tk":[{"n":"Enter the cave","ty":"LocationFind","r":1,"h":"DA_QL_Horizon_CaveEntrence"}]},"QuestBranch_38":{"to":"QuestState_3","tk":[{"n":"Go to Horizon","ty":"LocationFind","r":1,"h":"DA_QL_Village"}]},"QuestBranch_45":{"to":"QuestState_10","tk":[{"n":"Exit the cave","ty":"LocationFind","r":1,"h":"DA_QL_Horizon_CaveExit"}]},"QuestBranch_71":{"to":"QuestState_21","tk":[{"n":"Find the leader","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Robyn_HorizonShelter"}]}},"g":"Find the leader","id":"Village","nx":["BP_Quest_EA_Main_Robyn_Cooking_C"]},"BP_Quest_EA_Main_03_C":{"t":"Going Further","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"Now that I’ve got a Heater, it’s time to cross the cold zone and head for House Camp and the Solar Facility. Might even find an upgraded Heater there… along with other useful stuff.","b":["QuestBranch_247"]},"QuestState_21":{"t":"Success"}},"br":{"QuestBranch_247":{"to":"QuestState_21","tk":[{"n":"Go through the caves to find the House Camp","ty":"LocationFind","r":1,"o":1,"h":"DA_QL_HouseCamp"},{"n":"Find an Upgraded Heater Blueprint","ty":"ItemFind"}]}},"g":"Find an upgraded Heater blueprint in House Camp or the Solar Fields to cross White Hell","id":"Goingfurther","nx":["BP_Quest_EA_Main_04_C"]},"BP_Quest_EA_Main_04_C":{"t":"BP_Quest_EA_Main_04_C","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"That was a risky fall. Need to find a way to get out of here.","b":["QuestBranch_247"]},"QuestState_1":{"b":["QuestBranch_71"]},"QuestState_21":{"t":"Success"}},"br":{"QuestBranch_247":{"to":"QuestState_1","tk":[{"n":"Visit Technocrats Colony","ty":"LocationFind","o":1,"h":"DA_QuestLocation_TechnocratsColony"},{"n":"Visit Urban District","ty":"LocationFind","r":1,"o":1,"h":"DA_QuestLocation_CrowsNest"},{"n":"Visit the Bunker","ty":"LocationFind","o":1,"h":"DA_QL_The_Bunker_Checkpoint"},{"n":"Acquire Permafrost Armor","ty":"ItemFind"}]},"QuestBranch_71":{"to":"QuestState_21","tk":[{"n":"Report your discovery to Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_RobynPermafrostArmor"}]}},"g":"Find somebody to learn what happened","id":"PermafrostArmor","nx":["BP_Quest_EA_WH_Begin_C"]},"BP_Quest_EA_WH_Begin_C":{"t":"The Last Stand","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I should find the Last Stand – the entry point to White Hell.","b":["QuestBranch_13"]},"QuestState_1":{"d":"Hell Runners' leader should be around here. I need to talk to him before I do anything else.","b":["QuestBranch_45"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_13":{"to":"QuestState_1","tk":[{"n":"Go to the Last Stand","ty":"LocationFind","r":1,"h":"DA_QL_HellRunnersCamp"}]},"QuestBranch_45":{"to":"QuestState_7","tk":[{"n":"Speak with Hell Runners' leader, Condor","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_CondorBegin"}]}},"g":"Find Condor and learn about White Hell","id":"BP_Quest_EA_WH_Begin"},"BP_Quest_EA_WH_Trial_of_the_storm_C":{"t":"Trial Of The Storm","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I need to find the location Condor mentioned.","b":["QuestBranch_117"]},"QuestState_1":{"d":"Condor wants me to check the City Mall from the vantage point.","b":["QuestBranch_48"]},"QuestState_2":{"b":["QuestBranch_81"]},"QuestState_3":{"t":"Success"},"QuestState_4":{"b":["QuestBranch_65"]},"QuestState_5":{"b":["QuestBranch_89"]},"QuestState_6":{}},"br":{"QuestBranch_117":{"to":"QuestState_1","tk":[{"n":"Find the building mentioned by Condor","ty":"LocationFind","h":"DA_QL_WH_Bridge"}]},"QuestBranch_36":{"to":"QuestState_4","tk":[{"n":"Take the package","ty":"ItemFind"}]},"QuestBranch_48":{"to":"QuestState_2","tk":[{"n":"Look at the City Mall","ty":"LocationFind","h":"DA_QL_WH_Window"}]},"QuestBranch_65":{"to":"QuestState_5","tk":[{"n":"Find a way to go through the snowstorm","ty":"LocationFind","h":"DA_QL_LastWHCamp"}]},"QuestBranch_81":{"to":"QuestState_3","tk":[{"n":"Listen: Rook Self","ty":"ListenToRecording"}]},"QuestBranch_89":{"to":"QuestState_6","tk":[{"n":"Give package to Condor","ty":"ItemGive"}]}},"g":"It's about time to see what's lurking behind White Hell...","id":"BP_Quest_EA_WH_Trial_of_the_storm"},"BP_Quest_EA_Main_02_Solar_Facility_C":{"t":"Let’s see what the future holds","m":1,"s":"State_0_Start","st":{"State_0_Start":{"b":["QuestBranch_65"]},"QuestState_4":{"t":"Success"}},"br":{"QuestBranch_65":{"to":"QuestState_4","tk":[{"n":"Wait for word from Logan","ty":"LocationFind","h":"DA_QL_WH_Brothers"}]}},"g":"Wait for new information about radio tower","id":"PlayTestEnd"},"BP_Quest_EA_Main_03_Solar_Heater_C":{"t":"Closer to the Sun","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"At last, the radio tower is finally within my reach. Well, at least in a figurative sense. Note to self: always read the fine print!","b":["QuestBranch_13"]},"QuestState_4":{"d":"Icarus must be somewhere on Maple Island. The only way there leads through White Hell, but I'm not prepared for that journey. Maybe Anna will have an idea how to traverse it.","b":["QuestBranch_22"]},"QuestState_2":{"d":"Nothing ever came easy around here, did it?","b":["QuestBranch_39"]},"QuestState_3":{"d":"Long time, no hear, Icarus.","b":["QuestBranch_67"]},"QuestState_5":{"t":"Success"}},"br":{"QuestBranch_13":{"to":"QuestState_2","tk":[{"n":"Go to the Solar Facility","ty":"LocationFind","h":"DA_QL_Solar_Facility"}]},"QuestBranch_22":{"to":"QuestState_5","tk":[{"n":"Ask Anna for advice about White Hell","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_AfterIcarus"}]},"QuestBranch_39":{"to":"QuestState_3","tk":[{"n":"Find a way to go up to the radio tower","ty":"LocationFind","h":"DA_QL_Solar_EthansPast_Final"}]},"QuestBranch_67":{"to":"QuestState_4","tk":[{"n":"Listen to the radio transmission from the friend","ty":"ListenToRadioMessage","r":1}]}},"g":"At last, the radio tower is finally within my reach. Well, at least in a figurative sense. Note to self: always read the fine print!","id":"ElectricHeater","nx":["BP_Quest_EA_Side_Crow_GrumpyFriend_C"],"rw":[{"p":"DA_RewardPool_LoganBoyce_Solar","k":"AfterTransmission"}]},"BP_Quest_EA_Side_First_DrSon_C":{"t":"What's Up, Doc?","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"Logan thinks I've gotten sick from spending time at the Rat Queens'... No choice but to visit the local doctor, I suppose.","b":["QuestBranch_45"]},"QuestState_2":{"t":"Success"},"QuestState_3":{"d":"I found a lab in the middle of the maze out in the Solars. This must be the local clinic.","b":["QuestBranch_19"]},"QuestState_4":{"d":"Now to heal my mysterious disease...","b":["QuestBranch_21"]}},"br":{"QuestBranch_19":{"to":"QuestState_4","tk":[{"n":"Find Doctor Sonnenberg","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Sonenberg"}]},"QuestBranch_21":{"to":"QuestState_2","tk":[{"n":"Talk to Sonnenberg about Logan's request","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_SonenbergMainQuest"}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Find the Laboratory in the Solar Fields","ty":"LocationFind","r":1,"h":"DA_QL_Sonenberg_Solar"}]}},"g":"Time to visit the local doctor.","id":"BP_Quest_EA_Side_FirstEnocunter_DrSonenberg","nx":["BP_Quest_EA_Side_TheCollector_DrSonenberg_C"]},"BP_Quest_EA_Side_TheCollector_DrSonenberg_C":{"t":"The Collector","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"The doctor asked me to collect deliveries containing special meat to support his community kitchen.","b":["QuestBranch_45"]},"QuestState_2":{"d":"I’ve picked up every crate I was asked to. I should return to the doctor and hand these deliveries over.","b":["QuestBranch_71"]},"QuestState_6":{"t":"Success"}},"br":{"QuestBranch_45":{"to":"QuestState_2","tk":[{"n":"Collect crate #1","ty":"OpenStorage","r":1},{"n":"Collect crate #2","ty":"OpenStorage","r":1},{"n":"Collect crate #3","ty":"OpenStorage","r":1},{"n":"Collect crate #4","ty":"OpenStorage","r":1}]},"QuestBranch_71":{"to":"QuestState_6","tk":[{"n":"Report back to the doctor","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Sonenberg_AfterSamples"}]}},"g":"Collect delivery crates","id":"BP_Quest_EA_Side_TheCollector_DrSonenberg","nx":["BP_Quest_EA_AfterFavour_Logan_C"]},"BP_Quest_EA_Side_First_LoganBoyce_C":{"t":"New Town","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I need to go find Icarus' associate, Logan, in the Solar Fields.","b":["QuestBranch_15"]},"QuestState_1":{"d":"The area is vast and unforgiving... Time to find the Warehouse where Logan is supposed to reside.","b":["QuestBranch_45"]},"QuestState_2":{"t":"Success"},"QuestState_3":{"d":"I’ve stumbled into some kind of camp and it doesn’t look like any I have seen before. I should go find its leader.","b":["QuestBranch_19"]}},"br":{"QuestBranch_15":{"to":"QuestState_1","tk":[{"n":"Go to the Solar Fields","ty":"LocationFind","r":1,"h":"DA_QuestLocation_SolarBiome"}]},"QuestBranch_19":{"to":"QuestState_2","tk":[{"n":"Talk to Logan about the nearest radio tower","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Logan_Warehoue_First"}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Find the Warehouse, Logan's camp","ty":"LocationFind","r":1,"h":"DA_QL_Warehouse"}]}},"g":"Talk to Logan about the nearest radio tower","id":"BP_Quest_EA_Side_FirstEncounter_LoganBoyce"},"BP_Quest_EA_Side_ParkingZoo_LoganBoyce_C":{"t":"Parking Zoo","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"The Rat Queen gave me the recipe for the Weapons Bench.","b":["QuestBranch_105"]},"QuestState_3":{"d":"I managed to take care of the animals. I should return to the Rat Queen and let her know.","b":["QuestBranch_19"]},"QuestState_4":{"t":"Success"},"QuestState_5":{"d":"I’ve got to find a place to build my new Weapon Bench.","b":["QuestBranch_133"]},"QuestState_6":{"d":"I need to see if my newest bench is working properly.","b":["QuestBranch_203"]},"QuestState_7":{"d":"Could use some ammunition for my newly made weapon.","b":["QuestBranch_267"]},"QuestState_8":{"d":"The Rat Queen wants some of the animals roaming through the Solars killed.","b":["QuestBranch_45"]}},"br":{"QuestBranch_105":{"to":"QuestState_5","tk":[{"n":"Collect the Weapons Bench Recipe","ty":"ItemCollectReward","rw":["DA_RewardPool_RatKing","Quest_0_WeaponsBench"],"h":"Quest_0_WeaponsBench"}]},"QuestBranch_133":{"to":"QuestState_6","tk":[{"n":"Build the Weapon Bench","ty":"Build"}]},"QuestBranch_19":{"to":"QuestState_4","tk":[{"n":"Report back to the Rat Queen","ty":"NPC_Talk","h":"DA_QuestDialogue_TheRatKing_Ending"}]},"QuestBranch_203":{"to":"QuestState_7","tk":[{"n":"Craft Any Weapon","ty":"ItemCraft"}]},"QuestBranch_267":{"to":"QuestState_8","tk":[{"n":"Craft Ammunition","ty":"ItemCraft","q":30,"r":1}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Kill Wolves","ty":"AnimalKill","q":3},{"n":"Kill Boars","ty":"AnimalKill","q":3},{"n":"Kill Bear","ty":"AnimalKill","o":1}]}},"g":"Help the Rat Queen with animals around the Solar Facility.","id":"BP_Quest_EA_Side_ParkingZoo_LoganBoyce"},"BP_Quest_EA_AfterFavour_Logan_C":{"t":"The Fine Print","m":1,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_19"]},"QuestState_4":{"t":"Success"}},"br":{"QuestBranch_19":{"to":"QuestState_4","tk":[{"n":"Return to Logan and report about favors","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Logan_Warehoue_Ending"}]}},"g":"After so much trouble, Logan better grant me access to the radio tower...","id":"BP_Quest_EA_AfterFavours_Rat_King","nx":["BP_Quest_EA_Main_03_Solar_Heater_C"]},"BP_Quest_EA_Side_First_RatKing_C":{"t":"Queen of Rats","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"Someone called the Rat Queen is said to be occupying a strategic spot in the Solar Fields. Logan asked me to negotiate with her.","b":["QuestBranch_44"]},"QuestState_2":{"t":"Success"},"QuestState_3":{"d":"I spotted a mysterious figure that matches Logan's description.","b":["QuestBranch_21"]}},"br":{"QuestBranch_21":{"to":"QuestState_2","tk":[{"n":"Talk to the Rat Queen about Logan's request","ty":"NPC_Talk","h":"DA_QuestDialogue_TheRatQueenFavorBegin"}]},"QuestBranch_44":{"to":"QuestState_3","tk":[{"n":"Find the Rat Queen in Solar's Crossing","ty":"LocationFind","r":1,"h":"DA_QuestLocation_RatKing"}]}},"id":"BP_Quest_EA_Side_FirstEncounter_RatKing"},"BP_Quest_EA_Side_Renovation_RatKing_C":{"t":"Extreme Makeover","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"Logan tasked me with renovating the northern entrance. Time to finally take care of the Solar Crossing.","b":["QuestBranch_45"]},"QuestState_1":{"d":"Time to report a job well done.","b":["QuestBranch_21"]},"QuestState_3":{"d":"Maybe now Logan lets me know about the local radio tower?","b":["QuestBranch_51"]},"QuestState_4":{"t":"Success"}},"br":{"QuestBranch_21":{"to":"QuestState_3","tk":[{"n":"Report back to Logan","ty":"NPC_Talk","h":"DA_QuestDialogue_Logan_Renovate_End"}]},"QuestBranch_45":{"to":"QuestState_1","tk":[{"n":"Renovate the Solar Crossing","ty":"Renovate","r":1}]},"QuestBranch_51":{"to":"QuestState_4","tk":[{"n":"Ask Logan about the radio tower (again)","ty":"NPC_Talk","h":"DA_QuestDialogue_Logan_RadioAgain"}]}},"g":"Renovate the Solar Crossing","id":"BP_Quest_EA_Renovation_Rat_King"},"BP_Quest_EA_Side_EthansPast_C":{"t":"Ethan's Past","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"Ethan Cane's trail goes cold in the Solar Fields. The truth about his disappearance must be out there!","b":["QuestBranch_17"]},"QuestState_1":{"d":"I found Ethan’s second recording. I think there are people here who know more about his disappearance than they let on.","b":["QuestBranch_97"]},"QuestState_11":{"t":"Success"},"QuestState_2":{"d":"I made it to the place Ethan mentioned. I should pay attention and investigate.","b":["QuestBranch_15"]},"QuestState_3":{"d":"Ethan seems to have been at the warehouse at one point. Investigating there is my best bet for now.","b":["QuestBranch_13"]},"QuestState_4":{"d":"Logan told me to head up to the top of the Solar Facility—that’s where Ethan was last seen, allegedly.","b":["QuestBranch_117"]},"QuestState_5":{"d":"I reached the summit. Unfortunately, Ethan wasn’t there. Though he must have left something behind, as he has done so far!","b":["QuestBranch_145"]},"QuestState_6":{"d":"Ethan is most likely dead. I should tell Robyn—that was his final wish."}},"br":{"QuestBranch_117":{"to":"QuestState_5","tk":[{"n":"Go to the top of the Solar Facility","ty":"LocationFind","h":"DA_QL_Solar_EthansPast_Final"}]},"QuestBranch_13":{"to":"QuestState_2","tk":[{"n":"Follow Ethan Cane's lead to the warehouse","ty":"LocationFind","r":1,"h":"DA_QL_Solar_EthansPast_Second"}]},"QuestBranch_145":{"to":"QuestState_11","tk":[{"n":"Investigate the summit to learn about Ethan's fate","ty":"ListenToRecording","r":1}]},"QuestBranch_15":{"to":"QuestState_1","tk":[{"n":"Pick up what Ethan Cane left in the warehouse","ty":"ListenToRecording","r":1}]},"QuestBranch_17":{"to":"QuestState_3","tk":[{"n":"Seek out information about Ethan Cane's disappearance around the Solar Fields","ty":"ListenToRecording"}]},"QuestBranch_175":{"to":"","tk":[{"n":"Report back to Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_Robyn_Solar_EthansPast"}]},"QuestBranch_97":{"to":"QuestState_4","tk":[{"n":"Ask locals about Ethan Cane's disappearance","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_EA_Solar_Logan_EthansPast"}]}},"g":"Find out what happened to Ethan Cane, father of Robyn","id":"BP_Quest_EA_Side_04_Village_Robyn"},"BP_Quest_EA_Side_LostWife_C":{"t":"The Lost Wife","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"I should find the location mentioned in the tape.","b":["QuestBranch_45"]},"QuestState_3":{"d":"I found the location. Now, let's have a look around the place.","b":["QuestBranch_67"]},"QuestState_4":{"d":"Frank left another recording behind. To find out more, I can ask someone who might know his precise location.","b":["QuestBranch_97"]},"QuestState_5":{"d":"While Logan did not care much about the topic, he told me Frank used to spend time with his wife in the Solar Facility.","b":["QuestBranch_117"]},"QuestState_6":{"d":"I made it to Frank’s hideout, but once again, he’s nowhere to be found...","b":["QuestBranch_145"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_117":{"to":"QuestState_6","tk":[{"n":"Find Frank's workstation in the Solar Facility","ty":"LocationFind","r":1,"h":"DA_QL_Solar_FacilityLostWife"}]},"QuestBranch_145":{"to":"QuestState_9","tk":[{"n":"Find the final clues about the whereabouts of Frank and his wife","ty":"ListenToRecording","r":1}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Find the location mentioned on the tape","ty":"LocationFind","h":"DA_QL_FranksHouse"}]},"QuestBranch_67":{"to":"QuestState_4","tk":[{"n":"Keep an eye out for any leads","ty":"ListenToRecording","r":1}]},"QuestBranch_97":{"to":"QuestState_5","tk":[{"n":"Obtain information about Frank from someone who may know him","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_EA_Solar_Logan_LostWife"}]}},"g":"A man is desperately seeking his wife.","id":"BP_Quest_EA_LostWife","rw":[{"p":"DA_RewardPool_LostWife","k":"Quest_1_LostWife_Head"}]},"BP_Quest_EA_Side_ProjectChronos_C":{"t":"Project Cronos","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"I should find the location mentioned in the tape.","b":["QuestBranch_18"]},"QuestState_3":{"d":"I should try to locate another recording.","b":["QuestBranch_50"]},"QuestState_4":{"d":"Who is the patient in Sonnenberg’s recordings?","b":["QuestBranch_82"]},"QuestState_5":{"d":"I need to learn what happened to Ethan.","b":["QuestBranch_114"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_18":{"to":"QuestState_3","tk":[{"n":"Find more clues about the strange project","ty":"ListenToRecording","r":1}]},"QuestBranch_50":{"to":"QuestState_4","tk":[{"n":"Find another recording about Project Cronos","ty":"ListenToRecording","r":1}]},"QuestBranch_114":{"to":"QuestState_9","tk":[{"n":"Find the final recording about Project Cronos","ty":"ListenToRecording","r":1}]},"QuestBranch_82":{"to":"QuestState_5","tk":[{"n":"Locate another patient log from Sonenberg","ty":"ListenToRecording","r":1}]}},"g":"Learn what the purpose of Project Cronos was","id":"BP_Quest_EA_ProjectChronos","rw":[{"p":"DA_RewardPool_DrSonenberg","k":"Quest_2_ProjectCronos"}]},"BP_Quest_EA_Side_01_ThePowerOfMany_C":{"t":"BP_Quest_EA_Side_01_ThePowerOfMany_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"Solar Fields are somewhere beyond the frozen river...","b":["QuestBranch_1"]},"QuestState_Final":{"t":"Success"},"QuestState_2":{},"QuestState_3":{"b":["QuestBranch_69"]},"QuestState_4":{"b":["QuestBranch_103"]},"QuestState_7":{"d":"I need to check what's further away, behind Solar Fields...","b":["QuestBranch_13"]}},"br":{"QuestBranch_69":{"to":"QuestState_4","tk":[{"n":"Go the the Warehouse","ty":"LocationFind","h":"DA_QL_Warehouse"}]},"QuestBranch_103":{"to":"QuestState_Final","tk":[{"n":"Talk with Logan Boyce","ty":"NPC_Talk","h":"DA_QuestDialogue_Logan_Warehoue_First"}]},"QuestBranch_13":{"to":"QuestState_3","tk":[{"n":"Reach Rat Queens Crossing","ty":"LocationFind","h":"DA_QL_Solar_Facility_RatQueensCrossing"}]},"QuestBranch_65":{"to":"","tk":[{"n":"Reach the centre of the Solar Fields","ty":"LocationFind","r":1,"h":"DA_QL_SolarFieldsCenter"}]},"QuestBranch_1":{"to":"QuestState_7","tk":[{"n":"Follow the river's path to the Solar Fields (Optional)","ty":"LocationFind","o":1,"h":"DA_QL_SolarEntranceFromRiver"},{"n":"Reach Solar Fields","ty":"LocationFind","h":"DA_QuestLocation_SolarBiome"}]}},"g":"Reach the survivors in the Solar Fields","id":"thepowerofmany","nx":["BP_Quest_EA_Side_02_GoingPlacesHC_C"]},"BP_Quest_EA_Side_02_GPSolarFields_C":{"t":"BP_Quest_EA_Side_02_GPSolarFields_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"House Camp: checked! So maybe Solar Fields are worth checking out at some point after all?","b":["QuestBranch_69"]},"QuestState_Final":{"t":"Success"},"QuestState_5":{"d":"Now its time to enter the Solar Fields","b":["QuestBranch_97"]},"QuestState_7":{"d":"There is a tower in a top of the Solar Fields, it's definitely worth checking out!","b":["QuestBranch_65"]}},"br":{"QuestBranch_65":{"to":"QuestState_Final","tk":[{"n":"Reach the centre of the Solar Fields","ty":"LocationFind","r":1,"h":"DA_QL_VillageRiverEnd"}]},"QuestBranch_69":{"to":"QuestState_5","tk":[{"n":"Reach Solar Checkpoint","ty":"LocationFind","r":1,"h":"DA_QL_VillageRiversExit"}]},"QuestBranch_97":{"to":"QuestState_7","tk":[{"n":"Reach Solar Fields","ty":"LocationFind","r":1,"h":"DA_QuestLocation_SolarBiome"}]}},"g":"Reach the survivors in the Solar Fields","id":"GoingplacesSolarFields","nx":["BP_Quest_EA_Side_02_GoingPlacesHC_C"]},"BP_Quest_EA_Main_04_TechnocratsColony_C":{"t":"BP_Quest_EA_Main_04_TechnocratsColony_C","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"I need to reach technocrats colony called \"The Estate\"","b":["QuestBranch_65"]},"Success":{"t":"Success"},"QuestState_2":{"d":"I need to talk with Amalie, the leader of The Estate.","b":["QuestBranch_97"]}},"br":{"QuestBranch_65":{"to":"QuestState_2","tk":[{"n":"Reach \"The Estate\"","ty":"LocationFind","r":1,"h":"DA_QuestLocation_TechnocratsColony"}]},"QuestBranch_97":{"to":"Success","tk":[{"n":"Talk to Amalie Owlgate through intercom","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Amalie_Intro"}]}},"g":"Reach \"The Estate\"","id":"suitup","nx":["BP_Quest_EA_Main_TechnocratsColony_M_TheGuidedTour_C"]},"BP_Quest_EA_Main_TechnocratsColony_AmongUs_C":{"t":"BP_Quest_EA_Main_TechnocratsColony_AmongUs_C","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"I need to check the crime scene.","b":["QuestBranch_65"]},"Ending":{"t":"Success"},"QuestState_2b":{"b":["QuestBranch_15"]},"QuestState_2":{"b":["QuestBranch_73"]},"QuestState_3":{"b":["QuestBranch_114"]},"QuestState_4":{"b":["QuestBranch_13"]},"QuestState_5":{"b":["QuestBranch_34"]},"QuestState_1":{"b":["QuestBranch_97"]},"QuestState_2a":{"b":["QuestBranch_51"]}},"br":{"QuestBranch_114":{"to":"QuestState_4","tk":[{"n":"Enter the cave","ty":"LocationFind","h":"DA_QuestLocation_TribalsAndSpyMeetingPoint"},{"n":"Search for the Tribal's camp","ty":"LocationFind","h":"DA_QuestLocation_TribalsAndSpyMeetingPoint1"}]},"QuestBranch_13":{"to":"QuestState_5","tk":[{"n":"Find unfinished Permafrost Armor Blueprints","ty":"Interact"},{"n":"Pick up the recording","ty":"Interact","r":1}]},"QuestBranch_15":{"to":"QuestState_3","tk":[{"n":"Report to Amalie about your findings","ty":"NPC_Talk","h":"DA_QuestDialogue_SpyQuest2ndReport"}]},"QuestBranch_19":{"to":"","tk":[{"n":"Talk to Eric Hirsh","ty":"NPC_Talk","h":"DA_QuestDialogue_EricHirsh_Intro"}]},"QuestBranch_34":{"to":"Ending","tk":[{"n":"Report back to Amalie","ty":"NPC_Talk","h":"DA_QuestDialogue_SpyQuestFinalReport"}]},"QuestBranch_51":{"to":"QuestState_2b","tk":[{"n":"Interview Chuck","ty":"NPC_Talk","h":"DA_QuestDialogue_ChuckReveal_EA"},{"n":"Talk to Martha","ty":"NPC_Talk","h":"DA_QuestDialogue_MarthaCheck_EA"},{"n":"Check the soil in the farming station","ty":"Interact","r":1}]},"QuestBranch_65":{"to":"QuestState_1","tk":[{"n":"Go to the scene of the robbery","ty":"LocationFind","h":"DA_QuestLocation_TheEstate_Robbery"}]},"QuestBranch_73":{"to":"QuestState_2a","tk":[{"n":"Report to Amalie","ty":"NPC_Talk","h":"DA_QuestDialogue_SpyQuest_1stReport"}]},"QuestBranch_97":{"to":"QuestState_2","tk":[{"n":"Find the first clue","ty":"Interact","r":1},{"n":"Look around the garage for a clue","ty":"Interact","r":1},{"n":"Repair the intercom in the garage","ty":"Renovate","r":1}]}},"g":"Find out who is responsible for sabotage","id":"GardenerMechanicTribalSpy"},"BP_Quest_EA_Main_TechnocratsColony_AnyWayWindBlows_C":{"t":"BP_Quest_EA_Main_TechnocratsColony_AnyWayWindBlows_C","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"I need go to the roof of the Estate","b":["QuestBranch_39"]},"QuestState_2":{"b":["QuestBranch_97"]},"Success":{"t":"Success"},"QuestState_1":{"b":["QuestBranch_58"]}},"br":{"QuestBranch_97":{"to":"Success","tk":[{"n":"Report back to Amalie","ty":"NPC_Talk","h":"DA_QuestDialogue_Emily_Owlgate_8"},{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_EA_Amalie_TheEstate","Amalie_WindmillQuest"],"h":"Amalie_WindmillQuest"}]},"QuestBranch_39":{"to":"QuestState_1","tk":[{"n":"Locate the windmill on the rooftop","ty":"LocationFind","r":1,"h":"DA_QuestLocation_TechnocratsWindmill"}]},"QuestBranch_58":{"to":"QuestState_2","tk":[{"n":"Reach and fix the windmill","ty":"Renovate","r":1}]}},"g":"Repair the windmill","id":"AnyWayWindBlows"},"BP_Quest_EA_Main_TechnocratsColony_ElectricSheeps_C":{"t":"BP_Quest_EA_Main_TechnocratsColony_ElectricSheeps_C","m":1,"s":"State_0_Start","st":{"State_0_Start":{"b":["QuestBranch_888"]},"QuestState_3":{"b":["QuestBranch_97"]},"QuestState_2":{"b":["QuestBranch_21"]},"Success":{"t":"Success"},"QuestState_4":{},"QuestState_0":{"b":["QuestBranch_39"]},"QuestState_1":{"b":["QuestBranch_58"]}},"br":{"QuestBranch_97":{"to":"Success","tk":[{"n":"Ask Anna for help","ty":"NPC_Talk","h":"DA_QuestDialogue_Anna_AfterIcarus"}]},"QuestBranch_41":{"to":"","tk":[{"n":"Pick up completed Permafrost Armor blueprints.","ty":"ItemCollectReward","rw":["DA_RewardPool_EA_Amalie_TheEstate","Amalie_PermaArmor"],"h":"Amalie_PermaArmor"}]},"QuestBranch_888":{"to":"QuestState_0","tk":[{"n":"Collect Permafrost Armor Blueprints","ty":"ItemCollectReward","rw":["DA_RewardPool_EA_Amalie_TheEstate","Amalie_PermaArmor"],"h":"Amalie_PermaArmor"}]},"QuestBranch_21":{"to":"QuestState_3","tk":[{"n":"Talk to Icarus' invention","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_IcarusRobot_Second"}]},"QuestBranch_39":{"to":"QuestState_1","tk":[{"n":"Reach Icarus' workshop in abandoned building","ty":"LocationFind","r":1,"h":"DA_QuestLocation_IcarusWorksh_Estate"}]},"QuestBranch_58":{"to":"QuestState_2","tk":[{"n":"Fix the cleaning robot","ty":"Renovate","r":1}]}},"g":"Find and repair the cleaning robot","id":"ElectricSheeps","nx":["BP_Quest_EA_Side_Crow_GrumpyFriend_C"]},"BP_Quest_EA_Main_TechnocratsColony_M_TheGuidedTour_C":{"t":"BP_Quest_EA_Main_TechnocratsColony_M_TheGuidedTour_C","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"Let the tour begin!","b":["QuestBranch_21"]},"QuestState_3":{"d":"Have to repair the intercom. Spare parts might be around, since there's a lot of useless junk around.","b":["QuestBranch_58"]},"QuestState_2":{"d":"Med Bay is a floor above Eric. Need to reach it.","b":["QuestBranch_39"]},"QuestState_4":{"d":"Let's continue the trip!","b":["QuestBranch_111"]},"QuestState_5":{"d":"If I will help Amalie, she might share some knowledge about Icarus...","b":["QuestBranch_141"]},"QuestState_6":{"t":"Success"},"QuestState_1":{"d":"According to Amalie, Eric is somewhere up the stairs from the main entrance.","b":["QuestBranch_97"]}},"br":{"QuestBranch_97":{"to":"QuestState_2","tk":[{"n":"Meet Eric ","ty":"NPC_Talk","h":"DA_QuestDialogue_EricHirsh_Intro"}]},"QuestBranch_111":{"to":"QuestState_5","tk":[{"n":"Talk with Amalie","ty":"NPC_Talk","h":"DA_QuestDialogue_Amalie_SpyQuestIntro"}]},"QuestBranch_141":{"to":"QuestState_6","tk":[{"n":"Offer Amalie the help","ty":"NPC_Talk","h":"DA_QuestDialogue_Amalie_SpyQuestStart"}]},"QuestBranch_21":{"to":"QuestState_1","tk":[{"n":"Talk with Amalie by the next intercom","ty":"NPC_Talk","h":"DA_QuestDialogue_Amalie_MainHub"}]},"QuestBranch_39":{"to":"QuestState_3","tk":[{"n":"Reach the intercom by the Med Bay","ty":"LocationFind","r":1,"h":"DA_QuestLocation_MedBay_Estate"}]},"QuestBranch_58":{"to":"QuestState_4","tk":[{"n":"Repair the intercom by the Med Bay","ty":"Renovate","r":1}]}},"g":"Find out more about Technocrats Colony","id":"TheGuidedTour","nx":["BP_Quest_EA_Main_TechnocratsColony_AmongUs_C"]},"BP_Quest_EA_Side_TechnocratsColony_Helicopter_C":{"t":"BP_Quest_EA_Side_TechnocratsColony_Helicopter_C","m":0,"s":"State_0_Start","st":{"State_0_Start":{"d":"I need go to the roof of the Estate","b":["QuestBranch_39"]},"QuestState_4":{"b":["QuestBranch_9"]},"QuestState_2":{"b":["QuestBranch_97"]},"Success":{"t":"Success"},"QuestState_3":{"b":["QuestBranch_19"]},"QuestState_1":{"b":["QuestBranch_58"]}},"br":{"QuestBranch_97":{"to":"QuestState_3","tk":[{"n":"Find Helicopter's electric parts","ty":"Interact","q":4,"r":1},{"n":"Look for any clues (Optional)","ty":"ListenToRecording","r":1,"o":1}]},"QuestBranch_19":{"to":"QuestState_4","tk":[{"n":"Report back to Eric.","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_Side_Eric_Helicopter"}]},"QuestBranch_39":{"to":"QuestState_1","tk":[{"n":"Find a spot on a roof to jump from","ty":"LocationFind","r":1,"h":"DA_QuestLocation_TechnocratsColonyRoofJumpPoint"}]},"QuestBranch_58":{"to":"QuestState_2","tk":[{"n":"Reach the helicopter","ty":"LocationFind","r":1,"h":"DA_QuestLocation_Helicopter_TheEstate"}]},"QuestBranch_9":{"to":"Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_EA_EricHirsch_TheEstate","Eric_HelicopterBase"],"h":"Eric_HelicopterBase"}]}},"g":"Scavenge the Helicopter on the roof near the Estate","id":"HelicopterHelicopter"},"BP_Quest_EA_Side_Crow_FinalPiece_C":{"t":"Dressed for White Hell","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"All I need to survive White Hell is this armor. Now that I have everything to forge it, I'll get to work.","b":["QuestBranch_41"]},"QuestState_2":{"t":"Success"}},"br":{"QuestBranch_41":{"to":"QuestState_2","tk":[{"n":"Craft a Lunar Helmet","ty":"ItemCraft","r":1},{"n":"Craft a Lunar Jacket","ty":"ItemCraft","r":1},{"n":"Craft Lunar Gloves","ty":"ItemCraft","r":1},{"n":"Craft Lunar Pants","ty":"ItemCraft","r":1},{"n":"Craft Lunar Boots","ty":"ItemCraft","r":1}]}},"g":"The Lunar Set is waiting for the harsh conditions of White Hell.","id":"BP_Quest_EA_Side_Crow_FinalPiece","nx":["BP_Quest_EA_WH_Begin_C"]},"BP_Quest_EA_Side_Crow_GrumpyFriend_C":{"t":"Grumpy Friend","m":1,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_45"]},"QuestState_1":{"d":"Jeremiah was on the upper platform of the Nest. He doesn't look friendly, but I should talk to him to learn more about armor that will enable me to cross White Hell.","b":["QuestBranch_19"]},"QuestState_2":{"t":"Success"},"QuestState_3":{"d":"I found the Crow's Nest. Now let's find Jeremiah and talk to him.","b":["QuestBranch_65"]}},"br":{"QuestBranch_19":{"to":"QuestState_2","tk":[{"n":"Talk to Jeremiah","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Jeremiah_GrumpyFriend"}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Go to Crow's Nest in the Urban District","ty":"LocationFind","r":1,"h":"DA_QuestLocation_CrowsNest"}]},"QuestBranch_65":{"to":"QuestState_1","tk":[{"n":"Find Jeremiah in the Crow's Nest","ty":"LocationFind","r":1,"h":"DA_QuestLocation_JeremiahCrow"}]}},"g":"Meet with Jeremiah at the Crow's Nest to learn more about Permafrost Armor.","id":"BP_Quest_EA_Side_Crow_GrumpyFriend","nx":["BP_Quest_EA_Side_Crow_StolenTreasure_C"]},"BP_Quest_EA_Side_Crow_StolenTreasure_C":{"t":"Stolen Treasure","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I successfully talked with Jeremiah. He is the leader of EX-FAPB. I should do some jobs for him to get the information I need.","b":["QuestBranch_21"]},"QuestState_2":{"t":"Success"},"QuestState_3":{"d":"I recovered the supplies. Time to get them back to Jeremiah.","b":["QuestBranch_19"]},"QuestState_4":{"d":"Jeremiah tasked me with recovering a supply cache stolen by the Moon Cult. It’s located in one of their hideouts near the east ruins.","b":["QuestBranch_45"]}},"br":{"QuestBranch_19":{"to":"QuestState_2","tk":[{"n":"Return supplies to Jeremiah","ty":"NPC_Talk","h":"DA_QuestDialogue_JeremaiahStolenEnd"}]},"QuestBranch_21":{"to":"QuestState_4","tk":[{"n":"Ask Jeremiah about some work","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_JeremaiahStolen"}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Find stolen supplies in the Moon Cult’s base","ty":"LocationFind","r":1,"h":"DA_QuestLocation_MoonCultistOutpost1"},{"n":"Take back stolen supplies from the Moon Cult's base","ty":"OpenStorage","r":1}]}},"g":"Recover stolen supplies from the Moon Cult","id":"BP_Quest_EA_Side_Crow_StolenTreasure","nx":["BP_Quest_EA_Side_Crow_WhereItAllBegan_C"]},"BP_Quest_EA_Side_Crow_ThereWere6_C":{"t":"There were six of us","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_45"]},"QuestState_2":{"t":"Success"},"QuestState_3":{"b":["QuestBranch_36"]},"QuestState_4":{"b":["QuestBranch_19"]},"QuestState_5":{"b":["QuestBranch_97"]},"QuestState_6":{"b":["QuestBranch_131"]}},"br":{"QuestBranch_131":{"to":"QuestState_2","tk":[{"n":"Talk with Condor","ty":"NPC_Talk","h":"DA_QuestDialogue_CondorPlayground"}]},"QuestBranch_19":{"to":"QuestState_5","tk":[{"n":"Talk about recordings with Jeremiah","ty":"NPC_Talk","h":"DA_QuestDialogue_Jeremiah_ThereWere6Mid"}]},"QuestBranch_36":{"to":"QuestState_4","tk":[{"n":"Look for the next recordings at the gas station","ty":"Interact","r":1},{"n":"Look for the next recordings at the construction site.","ty":"Interact","r":1}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Find the recording","ty":"Interact","r":1}]},"QuestBranch_97":{"to":"QuestState_6","tk":[{"n":"Go to the Playground","ty":"LocationFind","h":"DA_QL_UrbanDistrict_Playground"}]}},"g":"Find a weapon and uncover the secrets of the Urban District.","id":"ThereWereSixOfus"},"BP_Quest_EA_Side_Crow_WhereItAllBegan_C":{"t":"Where it all began","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I want to ask Jeremiah about the Lunar Armor again—time to see if I’ve finally earned his trust.","b":["QuestBranch_21"]},"QuestState_3":{"d":"I reached the outskirts of the Bunker Outpost.","b":["QuestBranch_8"]},"QuestState_6":{"t":"Success"},"QuestState_5":{"d":"I located the blueprint. I should bring it back to Jeremiah.","b":["QuestBranch_46"]},"QuestState_4":{"d":"I've found an entrance into the Bunker. Time to head inside and find the blueprint.","b":["QuestBranch_67"]},"QuestState_2":{"d":"Jeremiah sent me to the Bunker to find any weapon or ammo blueprint. It’s supposed to be deep inside, past the old highway.","b":["QuestBranch_45"]}},"br":{"QuestBranch_8":{"to":"QuestState_4","tk":[{"n":"Climb through the gap to reach the Bunker","ty":"LocationFind","r":1,"h":"DA_QL_Bunker_Balcony"}]},"QuestBranch_21":{"to":"QuestState_2","tk":[{"n":"Ask Jeremiah about the Lunar Armor (again)","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_JeremaiahPermafrost"}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"Reach the route leading to the Bunker","ty":"LocationFind","r":1,"h":"DA_QL_Bunker_Highway"}]},"QuestBranch_46":{"to":"QuestState_6","tk":[{"n":"Share the knowledge with Jeremiah","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Jeremiah_WhereItAllBegan"}]},"QuestBranch_67":{"to":"QuestState_5","tk":[{"n":"Find the Lunar Armor Blueprint","ty":"Interact","r":1}]}},"g":"Explore the old Bunker and retrieve something valuable.","id":"BP_Quest_EA_Side_Crow_WhereItAllBegan","nx":["BP_Quest_EA_Side_Crow_FinalPiece_C"]},"BP_Quest_EA_Side_GatetoHell_C":{"t":"BP_Quest_EA_Side_GatetoHell_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_45"]},"QuestState_1":{"b":["QuestBranch_19"]},"QuestState_2":{"t":"Success"},"QuestState_3":{"b":["QuestBranch_65"]}},"br":{"QuestBranch_19":{"to":"QuestState_2","tk":[{"n":"Talk With Jeremiah Crow","ty":"NPC_Talk","h":"DA_QuestDialogue_Jeremiah_GrumpyFriend"}]},"QuestBranch_45":{"to":"QuestState_3","tk":[{"n":"LocationFind","ty":"LocationFind"}]},"QuestBranch_65":{"to":"QuestState_1","tk":[{"n":"Find Jeremiah Crow","ty":"LocationFind","h":"DA_QuestLocation_JeremiahCrow"}]}},"id":"BP_Quest_EA_Side_FirstEnocunter_DrSonenberg"},"BP_Quest_EA_Village_Main_01_DogDays_C":{"t":"Dog Days","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"Robyn told me to head toward the Bone Cave. She even marked the location on my map.","b":["QuestBranch_31"]},"QuestState_1":{"t":"Success"},"QuestState_4":{"d":"I've found the dog—injured and hungry! I should take care of him.","b":["QuestBranch_39"]},"QuestState_21":{"d":"I’ve found the Bone Cave. Let’s see where it leads.","b":["QuestBranch_74"]}},"br":{"QuestBranch_31":{"to":"QuestState_21","tk":[{"n":"Enter the Bone Cave","ty":"LocationFind","h":"DA_QuestLocation_Horizon_BoneCave"}]},"QuestBranch_35":{"to":"","tk":[{"n":"(Inactive at the moment) Listen to the recording","ty":"ListenToRecording","o":1}]},"QuestBranch_39":{"to":"QuestState_1","tk":[{"n":"Heal the dog with any Bandage","ty":"ItemGive","r":1},{"n":"Feed the dog with raw meat","ty":"ItemGive","r":1}]},"QuestBranch_74":{"to":"QuestState_4","tk":[{"n":"Go deeper into the Bone Cave","ty":"LocationFind","h":"DA_QL_Horizon_DogSide"}]}},"g":"Find a new ally in the Bone Cave","id":"DogDaysEA","nx":["BP_Quest_EA_Side_Robyn_03_NewHome_Final_C"]},"BP_Quest_EA_Main_Robyn_Cooking_C":{"t":"Horizon's Kitchen","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"Robyn asked me to prepare some meat.","b":["QuestBranch_40"]},"QuestState_1":{"d":"I’ve finished preparing the meat. I should talk to Robyn.","b":["QuestBranch_81"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_40":{"to":"QuestState_1","tk":[{"n":"Cook meat","ty":"ItemCook","r":1}]},"QuestBranch_81":{"to":"QuestState_9","tk":[{"n":"Talk with Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_RobynAfterShiv"}]}},"g":"Robyn asked me to prepare some meat.","id":"BP_Quest_EA_Side_Robyn_CookMeat","nx":["BP_Quest_EA_Village_Main_01_DogDays_C"]},"BP_Quest_EA_Onboarding_1_C":{"t":"BP_Quest_EA_Onboarding_1_C","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I should gather some wood from nearby bushes.","b":["QuestBranch_10"]},"QuestState_2":{"d":"I spotted a brazier by that abandoned shed. I should make use of it.","b":["QuestBranch_19"]},"QuestState_6":{"d":"At last, some warmth. I might get some sleep in that tent.","b":["QuestBranch_25"]},"QuestState_7":{"d":"It feels good to be rested. Maybe I should search those crates for something to eat.","b":["QuestBranch_40"]},"QuestState_8":{"d":"Mule said I should go to the village and look for Robyn.","t":"Success"}},"br":{"QuestBranch_10":{"to":"QuestState_2","tk":[{"n":"Collect wood","ty":"ItemFind","q":3,"r":1}]},"QuestBranch_19":{"to":"QuestState_6","tk":[{"n":"Turn the brazier on","ty":"TurnOn_Station"}]},"QuestBranch_25":{"to":"QuestState_7","tk":[{"n":"Get some sleep","ty":"Rest","r":1},{"n":"DA_Accessory_Candle","ty":"ItemFind","o":1}]},"QuestBranch_40":{"to":"QuestState_8","tk":[{"n":"Eat something","ty":"ItemUse","r":1},{"n":"Take the food from chest","ty":"OpenStorage","r":1,"o":1}]}},"g":"Light the brazier","id":"BP_Quest_EA_Onboarding_1","nx":["BP_Quest_EA_Onboarding_2_C"]},"BP_Quest_EA_Onboarding_2_C":{"t":"Tools of survival","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I must have lost my belongings during the accident. I should try crafting new ones.","b":["QuestBranch_10"]},"QuestState_3":{"d":"I managed to make a pickaxe. Time to test it out.","b":["QuestBranch_41"]},"QuestState_4":{"d":"The pickaxe works well. Next, I’ll craft an axe.","b":["QuestBranch_66"]},"QuestState_7":{"d":"I noticed a locked chest in the shed. If I make a shiv, I might be able to open it.","b":["QuestBranch_161"]},"QuestState_9":{"d":"I handed the resources to Robyn. Time to see what she wants me to do next.","t":"Success"}},"br":{"QuestBranch_10":{"to":"QuestState_3","tk":[{"n":"Craft Stone Pickaxe","ty":"ItemCraft","r":1}]},"QuestBranch_161":{"to":"QuestState_9","tk":[{"n":"Craft Stone Shiv","ty":"ItemCraft","r":1},{"n":"Open locked chest","ty":"OpenStorage","r":1}]},"QuestBranch_41":{"to":"QuestState_4","tk":[{"n":"Collect Stone","ty":"ItemFind","q":6,"r":1},{"n":"Go to Boulder's Spot","ty":"LocationFind","o":1,"h":"DA_QL_VillageRocks"}]},"QuestBranch_66":{"to":"QuestState_7","tk":[{"n":"Craft Stone Axe","ty":"ItemCraft","r":1}]}},"id":"BP_Quest_EA_Onboarding_2","nx":["BP_Quest_EA_Onboarding_3_C"]},"BP_Quest_EA_Onboarding_3_C":{"t":"BP_Quest_EA_Onboarding_3_C","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"I need to figure out how to make rope.","b":["QuestBranch_52"]},"QuestState_2":{"d":"This should do — now I have everything I need to craft a bow and arrows.","b":["QuestBranch_62"]},"QuestState_3":{"d":"I managed to hunt a deer. Time to build a campfire.","b":["QuestBranch_5"]},"QuestState_4":{"d":"The gear is ready. Time to hunt. I heard sounds coming from over there — maybe I’ll find a deer.","b":["QuestBranch_97"]},"QuestState_5":{"d":"Everything’s ready. I can start cooking.","b":["QuestBranch_83"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_97":{"to":"QuestState_3","tk":[{"n":"Hunt a Deer","ty":"AnimalKill","r":1},{"n":"Skin the deer and acquire the meat","ty":"ItemFind","r":1}]},"QuestBranch_5":{"to":"QuestState_5","tk":[{"n":"Build Campfire","ty":"Build","r":1}]},"QuestBranch_52":{"to":"QuestState_2","tk":[{"n":"Unlock rope from blueprint tree","ty":"RecipeUnlock"}]},"QuestBranch_62":{"to":"QuestState_4","tk":[{"n":"Craft Crude Bow","ty":"ItemCraft","r":1},{"n":"Craft Wooden Arrows","ty":"ItemFind","q":4,"r":1}]},"QuestBranch_83":{"to":"QuestState_7","tk":[{"n":"Light the campfire","ty":"TurnOn_Station","r":1},{"n":"Cook the meat on a fire","ty":"ItemCook","r":1}]}},"id":"BP_Quest_EA_Onboarding_3","nx":["BP_Quest_EA_Main_02_C"]},"BP_Quest_EA_Side_FlareEvent_C":{"t":"Follow the Flare","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"A flare was fired somewhere! Perhaps I should go take a look...","b":["QuestBranch_16"]},"QuestState_1":{"d":"There is a recording near the dead body.","b":["QuestBranch_49"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_16":{"to":"QuestState_1","tk":[{"n":"Go to the location where the flare was fired","ty":"LocationFind","r":1,"h":"DA_QL_FlareGuy"}]},"QuestBranch_49":{"to":"QuestState_9","tk":[{"n":"Listen to the recording","ty":"ListenToRecording","r":1}]}},"id":"BP_Quest_EA_Side_FlaveEvent"},"BP_Quest_EA_Side_Horizon_MilesAway_C":{"t":"BP_Quest_EA_Side_Horizon_MilesAway_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_15"]},"QuestState_1":{"b":["QuestBranch_47"]},"QuestState_2":{"b":["QuestBranch_141"]},"QuestState_3":{"b":["QuestBranch_69"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_141":{"to":"QuestState_3","tk":[{"n":"Talk with Robyn about Miles","ty":"NPC_Talk","h":"DA_QuestDialogue_Robyn_MilesDead"}]},"QuestBranch_15":{"to":"QuestState_1","tk":[{"n":"Go to the spot mentioned by Robyn","ty":"LocationFind","r":1,"h":"DA_QuestLocation_Horizon_MilesBody"}]},"QuestBranch_47":{"to":"QuestState_2","tk":[{"n":"Find Miles last recording","ty":"ListenToRecording","r":1}]},"QuestBranch_69":{"to":"QuestState_9","tk":[{"n":"Collect Reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Village","MilesFound"],"h":"MilesFound"}]}},"id":"BP_Quest_EA_Side_Horizon_MilesAway"},"BP_Quest_EA_Side_HorizonHiddenTreasure_C":{"t":"BP_Quest_EA_Side_HorizonHiddenTreasure_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_23"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_23":{"to":"QuestState_9","tk":[{"n":"Open suitcase mentioned in the recording","ty":"OpenStorage","r":1}]}},"id":"BP_Quest_EA_Side_Horizon Hidden Treasure"},"BP_Quest_EA_Side_Mule_02_HelpingRobyn_C":{"t":"Helping Robyn","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"Robyn needs a shiv. I'll craft one for her","b":["QuestBranch_64"]},"QuestState_1":{"d":"I crafted the Shiv. Robyn needs to borrow it, so I guess it's our own icebreaker!","b":["QuestBranch_100"]},"QuestState_2":{"d":"Robyn asked for another favor. Need to get some wood and stone, but I need some tools for that!","b":["QuestBranch_36"]},"QuestState_9":{"d":"I handed the resources to Robyn. Time to see what she wants me to do next.","t":"Success"}},"br":{"QuestBranch_100":{"to":"QuestState_2","tk":[{"n":"Pass Stone Shiv to Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_RobynAfterShiv"}]},"QuestBranch_36":{"to":"QuestState_9","tk":[{"n":"Craft a Stone Axe","ty":"ItemFind","r":1,"o":1},{"n":"Craft a Stone Pickaxe","ty":"ItemFind","r":1,"o":1},{"n":"Acquire Wood","ty":"ItemFind","q":20},{"n":"Acquire Stone","ty":"ItemFind","q":5},{"n":"Give wood to Robyn","ty":"ItemGive","q":20,"r":1},{"n":"Give stone to Robyn","ty":"ItemGive","q":5,"r":1}]},"QuestBranch_64":{"to":"QuestState_1","tk":[{"n":"Craft a Stone Shiv","ty":"ItemFind","r":1},{"n":"Go to Treeline to acquire wood (Optional)","ty":"LocationFind","o":1,"h":"DA_QL_VillageTreeline"},{"n":"Go to the Hill to acquire stone (Optional)","ty":"LocationFind","o":1,"h":"DA_QL_VillageRocks"}]}},"g":"Assist Robyn by gathering materials and crafting tools","id":"BP_Quest_EA_Side_Mule_01_v2"},"BP_Quest_EA_Side_Mule_ColdZone_C":{"t":"Dude, where is my car?","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_15"]},"QuestState_3":{"b":["QuestBranch_38"]},"QuestState_5":{"b":["QuestBranch_111"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_111":{"to":"QuestState_7","tk":[{"n":"Return to the trader with cargo.","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Mule_AfterColdZone"}]},"QuestBranch_15":{"to":"QuestState_3","tk":[{"n":"Go to the place mentioned by the trader.","ty":"LocationFind","r":1,"h":"DA_QL_NomadCamp_ColdZoneArea"}]},"QuestBranch_38":{"to":"QuestState_5","tk":[{"n":"Loot Cars","ty":"OpenStorage","q":3,"r":1}]}},"id":"BP_Quest_EA_Side_Mule_ColdZone"},"BP_Quest_EA_Side_Robyn_02_HuntCook_C":{"t":"Hide ","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"There is a suitcase nearby where Robyn stores her items.","b":["QuestBranch_62"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_21":{"to":"QuestState_7","tk":[{"n":"Return to trader with the hide","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_EA_Miles_Hunt"}]},"QuestBranch_62":{"to":"","tk":[{"n":"Hunt a Deer ","ty":"AnimalKill","r":1},{"n":"Skin the deer and acquire the hide","ty":"ItemFind","r":1}]}},"id":"BP_Quest_EA_Side_Trader_Hide"},"BP_Quest_EA_Side_Robyn_03_NewHome_Final_C":{"t":"New Home","m":1,"s":"State_1_Start","st":{"State_1_Start":{"d":"With a new friend by my side, I'm ready to leave the Bone Cave.","b":["QuestBranch_45"]},"QuestState_1":{"d":"I need stronger tools and hopefully I have enough flint to make them. But first, where should I build my workstation?","b":["QuestBranch_65"]},"QuestState_2":{"d":"I have to learn the Blueprints for the Stone Furnace to begin smelting ores.","b":["QuestBranch_116"]},"QuestState_3":{"d":"I should listen to the message from Icarus on my radio station.","b":["QuestBranch_16"]},"QuestState_4":{"d":"I need a storage chest (and more than one)—I can't carry everything on my back! That reminds me, I need a decent place to sleep too…","b":["QuestBranch_55"]},"QuestState_6":{"d":"This seems like a good place to establish a new home.","b":["QuestBranch_5"]},"QuestState_7":{"d":"Now I can use the Stone Furnace to smelt copper ore into a copper ingot.","b":["QuestBranch_131"]},"QuestState_8":{"d":"Finally, I need a radio station which will connect me to the world... well, at least it will let me hear what Icarus has to say.","b":["QuestBranch_35"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_55":{"to":"QuestState_1","tk":[{"n":"Build and claim a Bed","ty":"ClaimBed","r":1},{"n":"Build a Small Wooden Chest","ty":"Build","r":1}]},"QuestBranch_116":{"to":"QuestState_7","tk":[{"n":"Learn: Stone Furnace Blueprint","ty":"RecipeUnlock"},{"n":"Build a Stone Furnace","ty":"Build","r":1}]},"QuestBranch_131":{"to":"QuestState_8","tk":[{"n":"Smelt Copper Ingot","ty":"ItemFind","r":1},{"n":"Search the Cold Zone for useful supplies","ty":"ItemFind","r":1,"o":1}]},"QuestBranch_16":{"to":"QuestState_9","tk":[{"n":"Listen to the transmission from the friend","ty":"ListenToRadioMessage","r":1}]},"QuestBranch_35":{"to":"QuestState_3","tk":[{"n":"Build a Radio Station","ty":"Build","r":1}]},"QuestBranch_45":{"to":"QuestState_6","tk":[{"n":"Exit the Bone Cave","ty":"LocationFind","h":"DA_QL_CaveExitRoadtoHC"}]},"QuestBranch_5":{"to":"QuestState_4","tk":[{"n":"Build a Wooden Foundation","ty":"Build","q":2},{"n":"Build a Wooden Wall","ty":"Build","q":5},{"n":"Build a Wooden Doorway","ty":"Build"},{"n":"Build a Wooden Floor/Roof","ty":"Build","q":2},{"n":"Build a Wooden Door","ty":"Build"}]},"QuestBranch_65":{"to":"QuestState_2","tk":[{"n":"Build a Workbench","ty":"Build","r":1},{"n":"Craft a Flint Pickaxe","ty":"ItemCraft","r":1},{"n":"Craft a Flint Axe","ty":"ItemCraft","r":1},{"n":"Craft a Flint Shiv","ty":"ItemCraft","r":1}]}},"g":"Establish a new home by gathering resources and building the necessary structures.","id":"BP_Quest_EA_Side_Robyn_06_v2","nx":["BP_Quest_EA_Main_05_Woods_C"]},"BP_Quest_EA_Side_Trader_Hunt_C":{"t":"Tonight... We Hunt!","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"The trader said he needs a hide. In that case, it’s time to hunt.","b":["QuestBranch_4"]},"QuestState_1":{"d":"I’ve hunted an animal. I’ll need a knife to obtain the hide.","b":["QuestBranch_42"]},"QuestState_2":{"d":"I should return to the trader with the hide.","b":["QuestBranch_81"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_4":{"to":"QuestState_1","tk":[{"n":"Hunt a Deer","ty":"AnimalKill","r":1}]},"QuestBranch_42":{"to":"QuestState_2","tk":[{"n":"Skin the deer and acquire the meat","ty":"ItemFind","r":1}]},"QuestBranch_81":{"to":"QuestState_9","tk":[{"n":"Return to the trader with the Deer Pelt","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_EA_Trader_HideEnding"}]}},"g":"Hunt a Deer","id":"BP_Quest_EA_Side_Trader_hunt"},"BP_Quest_EA_Side_Trader_Talk_C":{"t":"New Connections","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"Robyn told me to talk to the trader in the village.","b":["QuestBranch_141"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_141":{"to":"QuestState_9","tk":[{"n":"Speak with the trader","ty":"NPC_Talk","h":"DA_QuestDialogue_TraderTalking"}]}},"g":"Talk with the trader","id":"BP_Quest_EA_Side_Trader_Talk"},"BP_Quest_EA_Side_Mule_01_v2_ThingsForRobyn_C":{"t":"Helping Robyn","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_36"]},"QuestState_3":{"b":["QuestBranch_62"]},"QuestState_5":{"b":["QuestBranch_97"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_36":{"to":"QuestState_3","tk":[{"n":"Craft stone pickaxe","ty":"ItemFind","r":1}]},"QuestBranch_62":{"to":"QuestState_5","tk":[{"n":"Collect Stone","ty":"ItemFind","q":4,"r":1},{"n":"Collect Flint (Optional)","ty":"ItemFind","q":4,"r":1,"o":1}]},"QuestBranch_97":{"to":"QuestState_9","tk":[{"n":"Meet Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_MeetRobyn"}]}},"id":"BP_Quest_EA_Side_Mule_01_v2"},"BP_Quest_EA_Side_Mule_02_v2_CollectingWood_C":{"t":"BP_Quest_EA_Side_Mule_02_v2_CollectingWood_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_13"]},"QuestState_1":{"b":["QuestBranch_36"]},"QuestState_5":{"b":["QuestBranch_60"]},"QuestState_6":{"b":["QuestBranch_97"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_60":{"to":"QuestState_6","tk":[{"n":"Fire the brazier","ty":"TurnOn_Station"}]},"QuestBranch_13":{"to":"QuestState_1","tk":[{"n":"Reach the treeline","ty":"LocationFind","h":"DA_QL_VillageTreeline"}]},"QuestBranch_36":{"to":"QuestState_5","tk":[{"n":"Collect Wood","ty":"ItemFind","q":10}]},"QuestBranch_97":{"to":"QuestState_9","tk":[{"n":"Talk to mule","ty":"NPC_Talk","h":"DA_QuestDialogue_Mule_AfterBrazier"}]}},"id":"BP_Quest_EA_Side_Mule_02_v2"},"BP_Quest_EA_Side_Mule_TalkToRobyn_C":{"t":"Talk with Robyn","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_19"]},"QuestState_4":{"t":"Success"}},"br":{"QuestBranch_19":{"to":"QuestState_4","tk":[{"n":"Talk To Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_Mule_TalkToRobynAfterBrazier"}]}},"id":"BP_Quest_EA_Side_Mule_TalkToRobyn"},"BP_Quest_EA_Side_Mule_v2_CraftShiv_C":{"t":"BP_Quest_EA_Side_Mule_v2_CraftShiv_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_114"]},"QuestState_7":{"d":"Need to talk with Robyn and pass her the shiv.","b":["QuestBranch_141"]},"QuestState_9":{"t":"Success"}},"br":{"QuestBranch_114":{"to":"QuestState_7","tk":[{"n":"Craft or obtain Stone Shiv","ty":"ItemFind","r":1}]},"QuestBranch_141":{"to":"QuestState_9","tk":[{"n":"Talk with Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_RobynAfterShiv"}]}},"id":"BP_Quest_EA_Side_Robyn_CraftShiv"},"BP_Quest_EA_Side_Robyn_03_v2_CollectMeat_C":{"t":"BP_Quest_EA_Side_Robyn_03_v2_CollectMeat_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_36"]},"QuestState_2":{"b":["QuestBranch_71"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_36":{"to":"QuestState_2","tk":[{"n":"Collect meat from dead deer","ty":"ItemFind","q":5,"r":1}]},"QuestBranch_71":{"to":"QuestState_7","tk":[{"n":"Inform Robyn about the hunter","ty":"NPC_Talk"}]}},"id":"BP_Quest_EA_Side_Robyn_03_v2"},"BP_Quest_EA_Side_Robyn_04_v2_KillWolf_C":{"t":"BP_Quest_EA_Side_Robyn_04_v2_KillWolf_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_56"]},"QuestState_5":{"b":["QuestBranch_97"]},"QuestState_8":{"t":"Success"}},"br":{"QuestBranch_56":{"to":"QuestState_5","tk":[{"n":"Kill Wolf","ty":"AnimalKill"}]},"QuestBranch_97":{"to":"QuestState_8","tk":[{"n":"Talk to Robyn","ty":"NPC_Talk"}]}},"id":"BP_Quest_EA_Side_Robyn_04_v2"},"BP_Quest_EA_Side_Robyn_05_v2_CookDish_C":{"t":"BP_Quest_EA_Side_Robyn_05_v2_CookDish_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"There is a suitcase nearby where Robyn stores her items.","b":["QuestBranch_21"]},"QuestState_1":{"d":"Time to get back to Robyn and her campfire.","b":["QuestBranch_51"]},"QuestState_2":{"d":"Raw Meat and Potato are not much, but should be enough for an decent Dish...","b":["QuestBranch_62"]},"QuestState_3":{"d":"There are some deers in the area, must hunt down and kill one.","b":["QuestBranch_4"]},"QuestState_4":{"d":"Gotta let Robyn know about the food I've made!","b":["QuestBranch_97"]},"QuestState_6":{"d":"I need shiv to skin a deer...","b":["QuestBranch_64"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_97":{"to":"QuestState_7","tk":[{"n":"Let Robyn know the food is ready","ty":"NPC_Talk","h":"DA_QuestDialogue_Robyn_AfterCooking"}]},"QuestBranch_21":{"to":"QuestState_3","tk":[{"n":"Take the ingredients from the suitcase","ty":"OpenStorage","r":1}]},"QuestBranch_4":{"to":"QuestState_6","tk":[{"n":"Hunt a deer","ty":"AnimalKill"}]},"QuestBranch_51":{"to":"QuestState_2","tk":[{"n":"Light a campfire","ty":"TurnOn_Station"}]},"QuestBranch_62":{"to":"QuestState_4","tk":[{"n":"Cook Warming Dish (Meat + Potato)","ty":"ItemFind"}]},"QuestBranch_64":{"to":"QuestState_1","tk":[{"n":"Skin the deer and acquire the meat","ty":"ItemFind"}]}},"id":"BP_Quest_EA_Side_Robyn_05_v2"},"BP_Quest_EA_Side_Robyn_07_v2_C":{"t":"Separated","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"Robyn asked me to check on Liam - she said he’d been isolating himself at the top of the mountain.","b":["QuestBranch_13"]},"QuestState_1":{"d":"Unfortunately, I only found a dead body up there. I should look around for anything that might tell me more.","b":["QuestBranch_41"]},"QuestState_2":{"d":"So it really was Liam. I should go back and tell Robyn.","b":["QuestBranch_19"]},"QuestState_4":{"d":"The news of Liam’s death came as a shock to Robyn. I should give her some time to herself.","t":"Success"}},"br":{"QuestBranch_13":{"to":"QuestState_1","tk":[{"n":"Get to Liam's favorite spot","ty":"LocationFind","r":1,"h":"DA_QL_VillageHillLiam"}]},"QuestBranch_19":{"to":"QuestState_4","tk":[{"n":"Return to Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_Robyn_Separated"}]},"QuestBranch_41":{"to":"QuestState_2","tk":[{"n":"Listen to the first recording","ty":"Interact","r":1},{"n":"Listen to the second recording","ty":"Interact","r":1}]}},"g":"Track down Liam’s favorite spot","id":"BP_Quest_EA_Side_Robyn_07_v2"},"BP_Quest_EA_Side_Robyn_TalkToMule_v2_C":{"t":"BP_Quest_EA_Side_Robyn_TalkToMule_v2_C","m":0,"s":"State_1_Start","st":{"State_1_Start":{"b":["QuestBranch_19"]},"QuestState_4":{"t":"Success"}},"br":{"QuestBranch_19":{"to":"QuestState_4","tk":[{"n":"Talk To Mule","ty":"NPC_Talk","h":"DA_QuestDialogue_Mule_AfterShiv"}]}},"id":"BP_Quest_EA_Side_Robyn_07_v2"},"BP_Quest_EA_WH_Forgotten_Tribute_C":{"t":"Forgotten Tribute","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"Mule told me to meet with Robyn","b":["QuestBranch_36"]},"QuestState_3":{"t":"Success"},"QuestState_4":{"b":["QuestBranch_65"]},"QuestState_5":{"b":["QuestBranch_97"]},"QuestState_6":{"b":["QuestBranch_113"]}},"br":{"QuestBranch_113":{"to":"QuestState_3","tk":[{"n":"Collect reward","ty":"ItemCollectReward"}]},"QuestBranch_36":{"to":"QuestState_4","tk":[{"n":"Take the ashes","ty":"ItemFind"}]},"QuestBranch_65":{"to":"QuestState_5","tk":[{"n":"Find brothers","ty":"LocationFind","h":"DA_QL_WH_Brothers"}]},"QuestBranch_97":{"to":"QuestState_6","tk":[{"n":"Talk with Bobby and Jack","ty":"NPC_Talk"}]}},"g":"Give the ashes","id":"BP_Quest_EA_WH_Forgotten_Tribute"},"BP_Quest_EA_WH_Wages_of_fear_C":{"t":"Wages of fear","m":0,"s":"State_1_Start","st":{"State_1_Start":{"d":"Mule told me to meet with Robyn","b":["QuestBranch_13"]},"QuestState_2":{"b":["QuestBranch_45"]},"QuestState_3":{"t":"Success"},"QuestState_4":{"b":["QuestBranch_65"]},"QuestState_5":{"b":["QuestBranch_97"]}},"br":{"QuestBranch_45":{"to":"QuestState_4","tk":[{"n":"Talk with the stranger","ty":"NPC_Talk"}]},"QuestBranch_13":{"to":"QuestState_2","tk":[{"n":"Go through the cargo route","ty":"LocationFind","h":"DA_QL_WH_CargoRoute"}]},"QuestBranch_65":{"to":"QuestState_5","tk":[{"n":"Reach destination to other hideout","ty":"LocationFind","h":"DA_QL_LastWHCamp"}]},"QuestBranch_97":{"to":"QuestState_3","tk":[{"n":"Talk to receive payment","ty":"NPC_Talk"}]}},"g":"Find lost cargo","id":"BP_Quest_EA_WH_Wages_of_fear"},"BP_Quest_EA_Main_05_Woods_C":{"t":"The Outpost","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"There's a red tower on the way to House Camp. I should check it out.","b":["QuestBranch_97"]},"QuestState_Final":{"t":"Success"}},"br":{"QuestBranch_97":{"to":"QuestState_Final","tk":[{"n":"Reach Hunter's Glade","ty":"LocationFind","r":1,"h":"DA_QL_HuntersGlade"}]}},"g":"Reach Hunter's Glade","id":"thweayhome_newvers","nx":["BP_Quest_EA_Main_06_HighFrequency_C"]},"BP_Quest_EA_Main_06_HighFrequency_C":{"t":"High Frequency","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"I need to reach the top of Hunter's Glade's tower...","b":["QuestBranch_69"]},"QuestState_Final":{"t":"Success"},"QuestState_2":{"d":"Skinwalker told me about an old radio that needs fixing, along with the whole tower.","b":["QuestBranch_6"]},"QuestState_3":{"d":"Now that the radio is working, I should be able to pick up the message from Icarus.","b":["QuestBranch_46"]},"QuestState_1":{"d":"There's some strange man up here!","b":["QuestBranch_97"]}},"br":{"QuestBranch_46":{"to":"QuestState_Final","tk":[{"n":"Listen to the transmission from Icarus","ty":"ListenToRadioMessage"}]},"QuestBranch_6":{"to":"QuestState_3","tk":[{"n":"Renovate the Hunter's Glade’s tower","ty":"Renovate","r":1}]},"QuestBranch_69":{"to":"QuestState_1","tk":[{"n":"Go up the tower","ty":"LocationFind","r":1,"h":"DA_QL_TowerHuntersGlade_EA"}]},"QuestBranch_97":{"to":"QuestState_2","tk":[{"n":"Talk to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_SkinwalkersIntro"}]}},"g":"Hunter's Glade’s tower can be a good spot to pick the signal from Icarus","id":"highfrequency","nx":["BP_Quest_EA_Main_07_Woods_C"]},"BP_Quest_EA_Main_07_HouseIntoAHome_DELETE_C":{"t":"BP_Quest_EA_Main_07_HouseIntoAHome_DELETE_C","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"Might be nice to talk to Skinwalker before heading out.","b":["QuestBranch_97"]},"QuestState_Final":{"t":"Success"},"QuestState_2":{"d":"Tailoring bench and Tribal Boots are waiting in Skinwalker's box.","b":["QuestBranch_6"]},"QuestState_3":{"d":"House Camp is not that far from Hunter's Glade...","b":["QuestBranch_5"]},"QuestState_4":{"d":"My friend mentioned Anna Ivaschenko, I need to talk with her.","b":["QuestBranch_21"]},"QuestState_5":{"b":["QuestBranch_41"]},"QuestState_6":{"b":["QuestBranch_46"]}},"br":{"QuestBranch_21":{"to":"QuestState_Final","tk":[{"n":"Talk to Anna Ivaschenko, leader of House Camp","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Anna_EA_Main_HouseIntoHomeEnd"}]},"QuestBranch_41":{"to":"QuestState_6","tk":[{"n":"Unlock Tribal Clothes Set From Blueprints Tree","ty":"RecipeUnlock"},{"n":"Craft: Tribal Boots","ty":"ItemCraft","r":1},{"n":"Craft: Tribal Cape","ty":"ItemCraft","r":1},{"n":"Craft: Tribal Gloves","ty":"ItemCraft","r":1},{"n":"Craft: Tribal Jacket","ty":"ItemCraft","r":1},{"n":"Craft: Tribal Pants","ty":"ItemCraft","r":1}]},"QuestBranch_46":{"to":"QuestState_4","tk":[{"n":"Reach House Camp's Outskirts","ty":"LocationFind","r":1,"h":"DA_QL_TheWayHome"},{"n":"Locate the Church","ty":"LocationFind","r":1,"h":"DA_QL_Church"}]},"QuestBranch_5":{"to":"QuestState_5","tk":[{"n":"Build: Tailoring Bench","ty":"Build"},{"n":"Build: Tanning Rack","ty":"Build","r":1}]},"QuestBranch_6":{"to":"QuestState_3","tk":[{"n":"Take the blueprints from Skinwalker's box","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","TailoringBenchAndSet"],"h":"TailoringBenchAndSet"}]},"QuestBranch_97":{"to":"QuestState_2","tk":[{"n":"Talk to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_Skinwalker_AfterAntenna"}]}},"g":"Time to set eyes for House Camp","id":"houseintoahome_oldv","nx":["BP_Quest_EA_Main_Anna_HouseCampFlipper_C"]},"BP_Quest_EA_Main_07_Woods_C":{"t":"The Way Home","m":1,"s":"State_0_Start","st":{"State_0_Start":{"d":"Before heading out, I should have a word with Skinwalker.","b":["QuestBranch_97"]},"QuestState_Final":{"t":"Success"},"QuestState_2":{"d":"Skinwalker left me some sort of reward.","b":["QuestBranch_6"]},"QuestState_3":{"d":"I need to construct a tailoring bench to craft clothing and armor from hides.","b":["QuestBranch_5"]},"QuestState_4":{"d":"I need to talk with Anna about Icarus.","b":["QuestBranch_21"]},"QuestState_5":{"d":"Now it's time to craft the Tribal Clothes Set from the Blueprints.","b":["QuestBranch_41"]},"QuestState_6":{"d":"I need to speak to Anna, she's in House Camp's headquarters in the church.","b":["QuestBranch_46"]}},"br":{"QuestBranch_21":{"to":"QuestState_Final","tk":[{"n":"Talk to Anna Ivanchenko, leader of House Camp","ty":"NPC_Talk","r":1,"h":"DA_QuestDialogue_Anna_EA_Main_HouseIntoHomeEnd"}]},"QuestBranch_41":{"to":"QuestState_6","tk":[{"n":"Learn Tribal Clothes Set Blueprint","ty":"RecipeUnlock"},{"n":"Craft Tribal Boots","ty":"ItemCraft","r":1},{"n":"Craft Tribal Cowl","ty":"ItemCraft","r":1},{"n":"Craft Tribal Gloves","ty":"ItemCraft","r":1},{"n":"Craft Tribal Jacket","ty":"ItemCraft","r":1},{"n":"Craft Tribal Pants","ty":"ItemCraft","r":1}]},"QuestBranch_46":{"to":"QuestState_4","tk":[{"n":"Reach House Camp's Outskirts","ty":"LocationFind","r":1,"h":"DA_QL_TheWayHome"},{"n":"Locate the Church","ty":"LocationFind","r":1,"h":"DA_QL_Church"}]},"QuestBranch_5":{"to":"QuestState_5","tk":[{"n":"Build a Tailoring Bench","ty":"Build"}]},"QuestBranch_6":{"to":"QuestState_3","tk":[{"n":"Take the blueprints from Skinwalker's box","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","TailoringBenchAndSet"],"h":"TailoringBenchAndSet"}]},"QuestBranch_97":{"to":"QuestState_2","tk":[{"n":"Talk with Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_Skinwalker_AfterAntenna"}]}},"g":"Reach House Camp","id":"houseintoahome","nx":["BP_Quest_EA_Main_Anna_HouseCampFlipper_C"],"rw":[{"p":"DA_RewardPool_Skinwalker_Woods","k":"TailoringBenchAndSet"}]},"BP_Quest_EA_Side_TheBear_C":{"t":"UnBear-able","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down a bear!","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_63"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted bear.","b":["QuestBranch_27"]},"State_3_Success":{"d":"Looks like Skinwalker was impressed.","t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt a bear","ty":"AnimalKill"}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_HC_Skinwalker_BearQuest"}]},"QuestBranch_63":{"to":"State_3_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_6_Bear"],"h":"Hunting_6_Bear"}]}},"g":"Locate and kill a bear","id":"TheBearEA"},"BP_Quest_EA_Side_TheBison_C":{"t":"Bonanza","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down a bison!","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted bison.","b":["QuestBranch_27"]},"State_3_Success":{"t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt a bison","ty":"AnimalKill"}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_SkinwalkersChallenges_Bison"}]},"QuestBranch_9":{"to":"State_3_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_Bison"],"h":"Hunting_Bison"}]}},"g":"Complete Skinwalker’s challenge","id":"Bison_EA"},"BP_Quest_EA_Side_TheBoar_C":{"t":"On Boar'd","m":0,"s":"State_Start","st":{"State_Start":{"d":"Locate and kill three boars","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted boars.","b":["QuestBranch_27"]},"State_4_Success":{"t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt boars","ty":"AnimalKill","q":3}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_SkinwalkersChallenges_Boar"}]},"QuestBranch_9":{"to":"State_4_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_4_Boar"],"h":"Hunting_4_Boar"}]}},"g":"Complete Skinwalker’s challenge","id":"TheBoar_EA"},"BP_Quest_EA_Side_TheDeer_C":{"t":"Oh, Deer","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down five deer… Sounds easy!","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted animals","b":["QuestBranch_27"]},"State_4_Success":{"t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt deer","ty":"AnimalKill","q":5}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_HC_Skinwalker_DeerQuest"}]},"QuestBranch_9":{"to":"State_4_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_3_Deer"],"h":"Hunting_3_Deer"}]}},"g":"Locate and kill five deer and/or does","id":"TheDear1_EA"},"BP_Quest_EA_Side_TheFox_C":{"t":"What Does the Fox Say","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down three foxes...","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted animals.","b":["QuestBranch_27"]},"State_4_Success":{"t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt foxes","ty":"AnimalKill","q":3}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_SkinwalkersChallenges_Fox"}]},"QuestBranch_9":{"to":"State_4_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_2_Fox"],"h":"Hunting_2_Fox"}]}},"g":"Locate and kill three foxes","id":"FoxHunt_EA"},"BP_Quest_EA_Side_TheMoose_C":{"t":"Nothing Left to Moose","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down a moose.","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted moose.","b":["QuestBranch_27"]},"State_4_Success":{"d":"Looks like Skinwalker was impressed.","t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt a moose","ty":"AnimalKill"}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_SkinwalkersChallenges_Moose"}]},"QuestBranch_9":{"to":"State_4_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_7_Moose"],"h":"Hunting_7_Moose"}]}},"g":"Complete Skinwalker’s challenge","id":"TheMoose_EA"},"BP_Quest_EA_Side_TheMuskox_C":{"t":"The Muskox","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down a muskox.","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted muskox.","b":["QuestBranch_27"]},"State_3_Success":{"t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt a muskox","ty":"AnimalKill"}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_SkinwalkersChallenges_Muskox"}]},"QuestBranch_9":{"to":"State_3_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_Muskox"],"h":"Hunting_Muskox"}]}},"g":"Locate and kill a muskox.","id":"Muskox_EA"},"BP_Quest_EA_Side_TheRabbit_C":{"t":"\"Wabbit\" Season","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down four rabbits...","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted animals","b":["QuestBranch_27"]},"State_4_Success":{"t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt rabbits","ty":"AnimalKill","q":4}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_HC_Skinwalker_RabbitQuest"}]},"QuestBranch_9":{"to":"State_4_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_1_Rabbit"],"h":"Hunting_1_Rabbit"}]}},"g":"Locate and kill four hares","id":"Therabbitrun_EA"},"BP_Quest_EA_Side_TheWolf_C":{"t":"Hour of the Wolf","m":0,"s":"State_Start","st":{"State_Start":{"d":"Skinwalker asked me to hunt down seven wolves...","b":["QuestBranch_11"]},"State_3_PickUpReward":{"d":"Skinwalker keeps the rewards for his challenges in the storage box nearby...","b":["QuestBranch_9"]},"State_2_KilledAndNowReport":{"d":"I need to tell Skinwalker about the hunted wolves.","b":["QuestBranch_27"]},"State_3_Success":{"t":"Success"}},"br":{"QuestBranch_11":{"to":"State_2_KilledAndNowReport","tk":[{"n":"Hunt wolves","ty":"AnimalKill","q":7}]},"QuestBranch_27":{"to":"State_3_PickUpReward","tk":[{"n":"Report back to Skinwalker","ty":"NPC_Talk","h":"DA_QuestDialogue_EA_SkinwalkersChallenges_Wolf"}]},"QuestBranch_9":{"to":"State_3_Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Skinwalker_Woods","Hunting_5_Wolf"],"h":"Hunting_5_Wolf"}]}},"g":"Locate and kill seven wolves","id":"7Wolf_EA"},"BP_Quest_EA_Side_Woods_HauntedHouse_C":{"t":"BP_Quest_EA_Side_Woods_HauntedHouse_C","m":0,"s":"State_Start","st":{"State_Start":{"b":["QuestBranch_11"]},"Door_2":{"b":["QuestBranch_46"]},"Basement_3":{"b":["QuestBranch_65"]},"Recording_4":{"b":["QuestBranch_93"]},"Box_4":{"b":["QuestBranch_38"]},"Key_1":{"b":["QuestBranch_27"]},"End_Success":{"d":"Time to leave...","t":"Success"}},"br":{"QuestBranch_11":{"to":"Key_1","tk":[{"n":"Enter the cabin","ty":"LocationFind","h":"DA_QL_CabinInTheWoods_EA"}]},"QuestBranch_27":{"to":"Door_2","tk":[{"n":"Find the key to the cellar","ty":"ItemFind"},{"n":"Search upstairs","ty":"ListenToRecording"}]},"QuestBranch_38":{"to":"End_Success","tk":[{"n":"Go outside and find the locked box","ty":"OpenStorage"}]},"QuestBranch_46":{"to":"Basement_3","tk":[{"n":"Open the door","ty":"OpenDoor"}]},"QuestBranch_65":{"to":"Recording_4","tk":[{"n":"Go down the basement","ty":"LocationFind","h":"DA_QL_CabinBasement_Woods"}]},"QuestBranch_93":{"to":"Box_4","tk":[{"n":"Listen to the recording","ty":"ListenToRecording"},{"n":"Explore the area","ty":"ItemFind"}]}},"id":"CabinInTheWoods_EA"},"BP_Quest_EA_Side_Woods_Ladders101_C":{"t":"Ladders 101","m":0,"s":"State_Start","st":{"State_Start":{"d":"There must be a story behind these towers... I just have to build my own structure to reach the top.","b":["QuestBranch_48"]},"QuestState_1":{"d":"There's a recording here, I should check it out.","b":["QuestBranch_104"]},"QuestState_2":{"d":"I need to check another tower near the Military Convoy.","b":["QuestBranch_176"]},"QuestState_4":{"d":"I need to check this place carefully, I'm sure the dead men left some tale behind.","b":["QuestBranch_208"]},"QuestState_5":{"d":"From all I've heard, all evidence points to Logan. How did he pull this off?","b":["QuestBranch_310"]},"QuestState_7":{"t":"Success"}},"br":{"QuestBranch_104":{"to":"QuestState_2","tk":[{"n":"Listen to the recording","ty":"Interact","r":1}]},"QuestBranch_176":{"to":"QuestState_4","tk":[{"n":"Find the tower near the Military Convoy","ty":"LocationFind","r":1,"h":"DA_QuestLocation_Woods_Ladder2of2"}]},"QuestBranch_208":{"to":"QuestState_5","tk":[{"n":"Find your way to the top of the tower","ty":"LocationFind","r":1,"h":"DA_QuestLocation_Woods_Ladder2B"},{"n":"Listen to the recording","ty":"Interact","r":1}]},"QuestBranch_310":{"to":"QuestState_7","tk":[{"n":"Confront Logan","ty":"NPC_Talk","h":"DA_QuestDialogue_Logan_EA_LadderQuest"}]},"QuestBranch_48":{"to":"QuestState_1","tk":[{"n":"Build your own way up the tower","ty":"LocationFind","r":1,"h":"DA_QuestLocation_Woods_Ladder1of2"}]}},"g":"Find out what happened with the hunting towers","id":"Ladders101EA"},"BP_Quest_EA_Side_Woods_ReturnToHuntersGlade_C":{"t":"Return to Hunter's Glade","m":0,"s":"State_Start","st":{"State_Start":{"d":"Somewhere at the top of the tower there's a recording Robyn is looking for...","b":["QuestBranch_89"]},"QuestState_11":{"d":"Robyn will be deeply moved by Ethan's message. I'm going to return the recording as soon as I'm back in her camp.","b":["QuestBranch_119"]},"QuestState_12":{"d":"There should be a box nearby where Robyn keeps all the items she owes me.","b":["QuestBranch_144"]},"QuestState_2":{"d":"The way up needs some renovation but it shouldn't be too tough!","b":["QuestBranch_40"]},"Success":{"t":"Success"},"QuestState_9":{"d":"Somewhere at the top of the tower there's a recording Robyn is looking for..."}},"br":{"QuestBranch_13":{"to":"QuestState_2","tk":[{"n":"Go to Hunter's Glade","ty":"LocationFind","r":1,"h":"DA_QL_HuntersGlade"}]},"QuestBranch_119":{"to":"QuestState_12","tk":[{"n":"Return the recording to Robyn","ty":"NPC_Talk","h":"DA_QuestDialogue_RobynAfterHuntersGladeRecording"}]},"QuestBranch_144":{"to":"Success","tk":[{"n":"Collect the reward","ty":"ItemCollectReward","rw":["DA_RewardPool_Village","AfterHuntersGlade"],"h":"AfterHuntersGlade"}]},"QuestBranch_40":{"to":"","tk":[{"n":"Reach the top of Hunter's Glade tower","ty":"LocationFind","r":1,"h":"DA_QL_TowerHuntersGlade_EA"}]},"QuestBranch_89":{"to":"QuestState_11","tk":[{"n":"Find the recording Robyn asked for","ty":"Interact","r":1}]}},"g":"Find the recording Robyn asked for","id":"ReturnToHuntersGladeEA"}};
+
+  // =========================================================================
+  // Application State
+  // =========================================================================
+  const state = {
+    filename: '',
+    rawText: '',
+    spans: null,
+    meta: {},
+    players: [],
+    hostEntries: [],
+    plainUuid: '',
+    selectedPlayerIdx: 0,
+    activeTab: 'quests',
+    taskFilter: 'all',
+    taskSearch: '',
+    questSearch: '',
+    questStatusFilter: 'all',
+    expandedQuests: new Set(),
+    dirty: false,
+    undoStack: [],
+    importedMetaCount: 0
+  };
+
+  // =========================================================================
+  // URL-Safe Base64 & Unreal FArchive Binary Reader / Writer
+  // =========================================================================
+  function b64UrlDecode(str) {
+    let std = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (std.length % 4) std += '=';
+    const bin = atob(std);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function b64UrlEncode(bytes) {
+    let bin = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_');
+  }
+
+  class FArchiveReader {
+    constructor(bytes) {
+      this.bytes = bytes;
+      this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      this.pos = 0;
+      this.utf8 = new TextDecoder('utf-8');
+      this.utf16 = new TextDecoder('utf-16le');
+    }
+    readInt32() {
+      const v = this.view.getInt32(this.pos, true);
+      this.pos += 4;
+      return v;
+    }
+    readFString() {
+      const len = this.readInt32();
+      if (len === 0) return '';
+      if (len > 0) {
+        const slice = this.bytes.subarray(this.pos, this.pos + len);
+        this.pos += len;
+        if (slice[slice.length - 1] !== 0) throw new Error('Expected NUL terminator in UTF-8 FString');
+        return this.utf8.decode(slice.subarray(0, slice.length - 1));
+      } else {
+        const chars = -len;
+        const slice = this.bytes.subarray(this.pos, this.pos + chars * 2);
+        this.pos += chars * 2;
+        if (slice[slice.length - 1] !== 0 || slice[slice.length - 2] !== 0) {
+          throw new Error('Expected NUL terminator in UTF-16LE FString');
+        }
+        return this.utf16.decode(slice.subarray(0, slice.length - 2));
+      }
+    }
+    remaining() { return this.bytes.length - this.pos; }
+  }
+
+  class FArchiveWriter {
+    constructor() {
+      this.chunks = [];
+      this.total = 0;
+      this.utf8 = new TextEncoder();
+    }
+    writeInt32(v) {
+      const b = new Uint8Array(4);
+      new DataView(b.buffer).setInt32(0, v, true);
+      this.chunks.push(b);
+      this.total += 4;
+    }
+    writeFString(s) {
+      if (!s) { this.writeInt32(0); return; }
+      let isAscii = true;
+      for (let i = 0; i < s.length; i++) {
+        if (s.charCodeAt(i) > 127) { isAscii = false; break; }
+      }
+      if (isAscii) {
+        const encoded = this.utf8.encode(s);
+        const b = new Uint8Array(encoded.length + 1);
+        b.set(encoded);
+        b[encoded.length] = 0;
+        this.writeInt32(b.length);
+        this.chunks.push(b);
+        this.total += b.length;
+      } else {
+        const len = s.length + 1;
+        this.writeInt32(-len);
+        const b = new Uint8Array(len * 2);
+        const dv = new DataView(b.buffer);
+        for (let i = 0; i < s.length; i++) dv.setUint16(i * 2, s.charCodeAt(i), true);
+        dv.setUint16(s.length * 2, 0, true);
+        this.chunks.push(b);
+        this.total += b.length;
+      }
+    }
+    toBytes() {
+      const out = new Uint8Array(this.total);
+      let off = 0;
+      for (const c of this.chunks) { out.set(c, off); off += c.length; }
+      return out;
+    }
+  }
+
+  function parseHostBlob(b64) {
+    const r = new FArchiveReader(b64UrlDecode(b64));
+    const count = r.readInt32();
+    const entries = [];
+    for (let i = 0; i < count; i++) entries.push([r.readFString(), r.readFString()]);
+    if (r.remaining() !== 0) throw new Error(`HostSaveData leftover bytes: ${r.remaining()}`);
+    return entries;
+  }
+
+  function serializeHostBlob(entries) {
+    const w = new FArchiveWriter();
+    w.writeInt32(entries.length);
+    for (const [k, v] of entries) { w.writeFString(k); w.writeFString(v); }
+    return b64UrlEncode(w.toBytes());
+  }
+
+  function parsePlayerBlob(b64) {
+    const r = new FArchiveReader(b64UrlDecode(b64));
+    const numPlayers = r.readInt32();
+    const players = [];
+    for (let p = 0; p < numPlayers; p++) {
+      const uuid = r.readFString();
+      const count = r.readInt32();
+      const entries = [];
+      for (let i = 0; i < count; i++) entries.push([r.readFString(), r.readFString()]);
+      players.push({ uuid, entries });
+    }
+    if (r.remaining() !== 0) throw new Error(`PlayerSaveData leftover bytes: ${r.remaining()}`);
+    return players;
+  }
+
+  function serializePlayerBlob(players) {
+    const w = new FArchiveWriter();
+    w.writeInt32(players.length);
+    for (const p of players) {
+      w.writeFString(p.uuid);
+      w.writeInt32(p.entries.length);
+      for (const [k, v] of p.entries) { w.writeFString(k); w.writeFString(v); }
+    }
+    return b64UrlEncode(w.toBytes());
+  }
+
+  // =========================================================================
+  // .pfs File Parser & Serializer
+  // =========================================================================
+  function findFieldSpan(text, token) {
+    const startIdx = text.indexOf(token);
+    if (startIdx === -1) return null;
+    const valStart = startIdx + token.length;
+    const nextQ = text.indexOf('?', valStart);
+    const valEnd = nextQ === -1 ? text.length : nextQ;
+    return { start: valStart, end: valEnd, value: text.slice(valStart, valEnd) };
+  }
+
+  function loadPfsText(filename, text) {
+    const playerSpan = findFieldSpan(text, '?[PlayerSaveData###>');
+    const hostSpan = findFieldSpan(text, '?[HostSaveData###>');
+    if (!playerSpan || !hostSpan) {
+      throw new Error('Could not find PlayerSaveData### or HostSaveData### in this file. Is it a valid Permafrost .pfs save?');
+    }
+
+    const players = parsePlayerBlob(playerSpan.value);
+    const hostEntries = parseHostBlob(hostSpan.value);
+
+    const plainMarker = '?[BEGIN_OBJECT_SAVE?xYzz69#w2?UUID>';
+    const plainIdx = text.indexOf(plainMarker);
+    let plainSpan = null;
+    let plainUuid = '';
+    if (plainIdx !== -1) {
+      const endIdx = text.indexOf('?END_OBJECT_SAVE', plainIdx);
+      if (endIdx !== -1) {
+        const uuidStart = plainIdx + plainMarker.length;
+        const uuidEnd = text.indexOf('?', uuidStart);
+        plainUuid = text.slice(uuidStart, uuidEnd);
+        plainSpan = { start: uuidEnd, end: endIdx };
+      }
+    }
+
+    const meta = {};
+    for (const [label, tok] of [
+      ['PlayMode', '?PlayMode>'], ['CreatedAt', '?CreatedAt>'], ['LastUpdatedAt', '?LastUpdatedAt>'],
+      ['TotalPlayTime', '?TotalPlayTime>'], ['Date', '?[Date>'], ['LevelName', '?[LevelName>'], ['SlotName', '?[SlotName>']
+    ]) {
+      const sp = findFieldSpan(text, tok);
+      if (sp) meta[label] = sp.value;
+    }
+
+    const rtPlayer = serializePlayerBlob(players) === playerSpan.value;
+    const rtHost = serializeHostBlob(hostEntries) === hostSpan.value;
+
+    state.filename = filename;
+    state.rawText = text;
+    state.spans = { player: playerSpan, host: hostSpan, plain: plainSpan };
+    state.meta = meta;
+    state.players = players;
+    state.hostEntries = hostEntries;
+    state.plainUuid = plainUuid;
+    state.selectedPlayerIdx = 0;
+    state.dirty = false;
+    state.undoStack = [];
+    state.roundTripOk = rtPlayer && rtHost;
+    state.expandedQuests = new Set();
+
+    // Auto-expand active (in-progress) quests on load
+    const qs = getQuestSystem();
+    if (qs) {
+      qs.quests.forEach((q, idx) => {
+        if (getQuestStatus(q) === 'active') state.expandedQuests.add(idx);
+      });
+    }
+
+    document.getElementById('dropView').classList.add('hidden');
+    document.getElementById('appView').classList.remove('hidden');
+    document.getElementById('btnDownload').disabled = false;
+    document.getElementById('btnUndo').disabled = true;
+
+    renderAll();
+    showToast(`Loaded ${filename} (${players.length} player${players.length === 1 ? '' : 's'})`);
+  }
+
+  function getSelectedEntries() { return state.players[state.selectedPlayerIdx].entries; }
+  function isHostSelected() {
+    const p = state.players[state.selectedPlayerIdx];
+    return p && (p.uuid === state.plainUuid || state.selectedPlayerIdx === 0);
+  }
+  function getEntry(key) {
+    const found = getSelectedEntries().find(([k]) => k === key);
+    return found ? found[1] : undefined;
+  }
+  function pushUndo() {
+    state.undoStack.push({
+      players: JSON.parse(JSON.stringify(state.players)),
+      hostEntries: JSON.parse(JSON.stringify(state.hostEntries))
+    });
+    if (state.undoStack.length > 30) state.undoStack.shift();
+    document.getElementById('btnUndo').disabled = false;
+  }
+  function setEntry(key, val, recordUndo = true) {
+    if (recordUndo) pushUndo();
+    const entries = getSelectedEntries();
+    const idx = entries.findIndex(([k]) => k === key);
+    if (idx !== -1) entries[idx][1] = val;
+    else entries.push([key, val]);
+    if (isHostSelected()) {
+      const hIdx = state.hostEntries.findIndex(([k]) => k === key);
+      if (hIdx !== -1) state.hostEntries[hIdx][1] = val;
+      else state.hostEntries.push([key, val]);
+    }
+    state.dirty = true;
+  }
+
+  function buildPatchedPfs() {
+    const newPlayerB64 = serializePlayerBlob(state.players);
+    const newHostB64 = serializeHostBlob(state.hostEntries);
+    let newPlainBody = '';
+    for (const [k, v] of state.hostEntries) newPlainBody += v === '' ? `?${k}` : `?${k}>${v}`;
+
+    const replacements = [
+      { start: state.spans.player.start, end: state.spans.player.end, text: newPlayerB64 },
+      { start: state.spans.host.start, end: state.spans.host.end, text: newHostB64 }
+    ];
+    if (state.spans.plain) replacements.push({ start: state.spans.plain.start, end: state.spans.plain.end, text: newPlainBody });
+    replacements.sort((a, b) => b.start - a.start);
+
+    let out = state.rawText;
+    for (const r of replacements) out = out.slice(0, r.start) + r.text + out.slice(r.end);
+
+    const vPlayer = parsePlayerBlob(findFieldSpan(out, '?[PlayerSaveData###>').value);
+    const vHost = parseHostBlob(findFieldSpan(out, '?[HostSaveData###>').value);
+    const hostQs = (vHost.find(([k]) => k === 'QuestSystem') || [])[1];
+    const p0Qs = (vPlayer[0].entries.find(([k]) => k === 'QuestSystem') || [])[1];
+    const plainQsSpan = findFieldSpan(out, '?QuestSystem>');
+    if (hostQs !== p0Qs) throw new Error('Verification failed: HostSaveData and PlayerSaveData QuestSystem mismatch');
+    if (plainQsSpan && plainQsSpan.value !== hostQs) throw new Error('Verification failed: Plain-text QuestSystem mismatch');
+    return out;
+  }
+
+  // =========================================================================
+  // QuestSystem (Narrative_v1) Parser & Serializer
+  // =========================================================================
+  function parseQuestSystem(raw) {
+    if (!raw) return null;
+    const sections = raw.split('#');
+    const header = sections[0] || 'Narrative_v1';
+    let journal = 'Journal', questsSec = 'Quests', rewardsSec = 'QuestRewards', timeEvents = 'TimeEvents', otherData = 'OtherData';
+    const extraSections = [];
+    for (let i = 1; i < sections.length; i++) {
+      const s = sections[i];
+      if (s.startsWith('Journal')) journal = s;
+      else if (s.startsWith('Quests')) questsSec = s;
+      else if (s.startsWith('QuestRewards')) rewardsSec = s;
+      else if (s.startsWith('TimeEvents')) timeEvents = s;
+      else if (s.startsWith('OtherData')) otherData = s;
+      else extraSections.push(s);
+    }
+
+    const qParts = questsSec.split('@');
+    const qPrefix = qParts[0];
+    const qMap = { BlockedQuests: [], TaskList: [], AllQuests: [], ActiveQuests: [] };
+    const qOrder = [];
+    for (let i = 1; i < qParts.length; i++) {
+      const ampIdx = qParts[i].indexOf('&');
+      const tag = ampIdx === -1 ? qParts[i] : qParts[i].slice(0, ampIdx);
+      const items = ampIdx === -1 ? [] : qParts[i].slice(ampIdx + 1).split('&').filter(x => x.length > 0);
+      qOrder.push(tag);
+      qMap[tag] = items;
+    }
+
+    const tasks = qMap.TaskList.map(entry => {
+      const eq = entry.lastIndexOf('=');
+      return eq === -1 ? { key: entry, count: '' } : { key: entry.slice(0, eq), count: entry.slice(eq + 1) };
+    });
+
+    const quests = qMap.AllQuests.map(entry => {
+      const [classPath, currentState, branchesPart, statesPart] = entry.split('*');
+      const branches = (branchesPart || 'Branches').split('$').slice(1).map(b => {
+        const parts = b.split(',');
+        return { id: parts[0], counts: parts.slice(1).map(n => parseInt(n, 10) || 0) };
+      });
+      const states = (statesPart || 'States').split('$').slice(1);
+      return { classPath, currentState, branches, states };
+    });
+
+    const rewardPools = [];
+    const rBody = rewardsSec.slice('QuestRewards'.length);
+    const poolRegex = /\$([^$<>]+?)>/g;
+    let pm;
+    while ((pm = poolRegex.exec(rBody)) !== null) {
+      const tokens = pm[1].split('&');
+      const poolName = tokens[0];
+      const items = tokens.slice(1).map(tok => {
+        const eq = tok.indexOf('=');
+        return eq === -1 ? { key: tok, val: '1' } : { key: tok.slice(0, eq), val: tok.slice(eq + 1) };
+      });
+      rewardPools.push({ poolName, items });
+    }
+
+    return {
+      header, journal, qPrefix, qOrder,
+      blockedQuests: qMap.BlockedQuests,
+      tasks, quests,
+      activeQuests: qMap.ActiveQuests,
+      rewardPools, timeEvents, otherData, extraSections
+    };
+  }
+
+  function serializeQuestSystem(qs) {
+    const qSections = [qs.qPrefix];
+    const order = qs.qOrder.length ? qs.qOrder : ['BlockedQuests', 'TaskList', 'AllQuests', 'ActiveQuests'];
+    for (const tag of order) {
+      let arr = [];
+      if (tag === 'BlockedQuests') arr = qs.blockedQuests;
+      else if (tag === 'TaskList') arr = qs.tasks.map(t => t.count === '' ? t.key : `${t.key}=${t.count}`);
+      else if (tag === 'AllQuests') {
+        arr = qs.quests.map(q => {
+          const bStr = 'Branches' + q.branches.map(b => `$${b.id},${b.counts.join(',')}`).join('');
+          const sStr = 'States' + q.states.map(s => `$${s}`).join('');
+          return `${q.classPath}*${q.currentState}*${bStr}*${sStr}`;
+        });
+      }
+      else if (tag === 'ActiveQuests') arr = qs.activeQuests;
+      qSections.push(arr.length ? `${tag}&${arr.join('&')}` : tag);
+    }
+    const questsStr = qSections.join('@');
+
+    let rewardsStr = 'QuestRewards';
+    for (const pool of qs.rewardPools) {
+      if (pool.items.length === 0) continue;
+      rewardsStr += `$${pool.poolName}&${pool.items.map(it => `${it.key}=${it.val}`).join('&')}>`;
+    }
+
+    return [qs.header, qs.journal, questsStr, rewardsStr, qs.timeEvents, qs.otherData, ...qs.extraSections].join('#');
+  }
+
+  function getQuestSystem() { return parseQuestSystem(getEntry('QuestSystem') || ''); }
+  function saveQuestSystem(qs) { setEntry('QuestSystem', serializeQuestSystem(qs)); }
+
+  // =========================================================================
+  // Quest Catalog & Graph Utilities
+  // =========================================================================
+  function getBpClassName(classPath) {
+    const dot = classPath.lastIndexOf('.');
+    return dot !== -1 ? classPath.slice(dot + 1) : classPath;
+  }
+
+  function getQuestMeta(classPath) {
+    return QUEST_DB[getBpClassName(classPath)] || null;
+  }
+
+  function prettifyQuestName(classPath) {
+    const meta = getQuestMeta(classPath);
+    if (meta?.t) return meta.t;
+    return getBpClassName(classPath)
+      .replace(/^BP_Quest_/, '').replace(/_C$/, '').replace(/^EA_/, '')
+      .replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+
+  function getQuestStatus(q) {
+    const meta = getQuestMeta(q.classPath);
+    const stInfo = meta?.st?.[q.currentState];
+    if (stInfo?.t === 'Success') return 'completed';
+    if (stInfo?.t === 'Failure') return 'failed';
+    if (q.currentState === 'QuestState_Final') return 'completed';
+    return 'active';
+  }
+
+  // Find all branch IDs reachable from targetStateId in the quest graph (including targetState's own branches)
+  function getDownstreamBranches(meta, startStateId) {
+    const branches = new Set();
+    if (!meta?.st) return branches;
+    const visitedStates = new Set();
+    const queue = [startStateId];
+    while (queue.length) {
+      const sid = queue.shift();
+      if (visitedStates.has(sid)) continue;
+      visitedStates.add(sid);
+      const st = meta.st[sid];
+      if (!st?.b) continue;
+      for (const bid of st.b) {
+        branches.add(bid);
+        const dest = meta.br?.[bid]?.to;
+        if (dest && !visitedStates.has(dest)) queue.push(dest);
+      }
+    }
+    return branches;
+  }
+
+  // Order states for display: visited *States first, then remaining reachable future states via BFS
+  function getOrderedStates(q, meta) {
+    const ordered = [];
+    const seen = new Set();
+    for (const sid of q.states) {
+      if (!seen.has(sid)) { ordered.push({ id: sid, visited: true }); seen.add(sid); }
+    }
+    if (meta?.st) {
+      const queue = [...q.states];
+      if (meta.s && !seen.has(meta.s)) queue.unshift(meta.s);
+      while (queue.length) {
+        const sid = queue.shift();
+        const st = meta.st[sid];
+        if (!st?.b) continue;
+        for (const bid of st.b) {
+          const dest = meta.br?.[bid]?.to;
+          if (dest && !seen.has(dest)) {
+            seen.add(dest);
+            ordered.push({ id: dest, visited: false });
+            queue.push(dest);
+          }
+        }
+      }
+    }
+    return ordered;
+  }
+
+  function smartRewindQuest(qs, qIdx, targetStateId) {
+    const q = qs.quests[qIdx];
+    const meta = getQuestMeta(q.classPath);
+    const sIdx = q.states.indexOf(targetStateId);
+    if (sIdx !== -1) {
+      q.states = q.states.slice(0, sIdx + 1);
+    } else {
+      q.states.push(targetStateId);
+    }
+    q.currentState = targetStateId;
+
+    // Use quest graph to zero targetState's branch(es) AND all downstream branches
+    let zeroedCount = 0;
+    if (meta?.st) {
+      const downstream = getDownstreamBranches(meta, targetStateId);
+      for (const b of q.branches) {
+        if (downstream.has(b.id)) {
+          b.counts = b.counts.map(() => 0);
+          zeroedCount++;
+        }
+      }
+    } else if (sIdx === 0) {
+      for (const b of q.branches) { b.counts = b.counts.map(() => 0); zeroedCount++; }
+    }
+
+    // Ensure QuestID is tracked in @ActiveQuests if rewinding to non-terminal state
+    const newStatus = getQuestStatus(q);
+    if (newStatus === 'active' && meta?.id && !qs.activeQuests.includes(meta.id)) {
+      qs.activeQuests.push(meta.id);
+    }
+    return zeroedCount;
+  }
+
+  // Extract a clean keyword from a task hint for jumping to @TaskList
+  function hintToTaskKeyword(task) {
+    if (!task) return '';
+    if (task.rw?.[1]) return task.rw[1].toLowerCase();
+    const h = (task.h || '').toLowerCase();
+    if (!h) return '';
+    if (h.includes('anna')) return 'anna';
+    if (h.includes('sean')) return 'sean';
+    if (h.includes('skinwalker')) return 'skinwalker';
+    if (h.includes('robyn')) return 'robyn';
+    if (h.includes('mule')) return 'mule';
+    if (h.includes('emily')) return 'emily';
+    if (h.includes('church')) return 'church';
+    if (h.includes('housecamp') || h.includes('wayhome')) return 'housecamp';
+    return h.replace(/^da_(ql|questlocation|questdialogue|rewardpool)_/i, '').replace(/^(ea|main|side|horizon)_/i, '').split('_')[0];
+  }
+
+  // =========================================================================
+  // FModel Quest JSON Importer (verified against Permafrost EA exports)
+  // =========================================================================
+  function parseFModelQuestJson(data) {
+    const getText = f => !f ? '' : (typeof f === 'string' ? f : (f.LocalizedString || f.SourceString || ''));
+    const resolveRef = ref => {
+      if (!ref || typeof ref !== 'object') return null;
+      const m = (ref.ObjectPath || '').match(/\.(\d+)$/);
+      return m ? data[parseInt(m[1], 10)] : null;
+    };
+    const assetShort = ref => {
+      if (!ref || typeof ref !== 'object') return '';
+      const ap = ref.AssetPathName || ref.ObjectPath || '';
+      return ap ? ap.split('.').pop().split('/').pop() : '';
+    };
+
+    const defObj = data.find(o => (o.Name || '').startsWith('Default__BP_Quest_'));
+    const qTpl = data.find(o => o.Type === 'Quest');
+    if (!defObj || !qTpl) return null;
+
+    const cls = defObj.Name.replace(/^Default__/, '');
+    const dp = defObj.Properties || {};
+    const tp = qTpl.Properties || {};
+    const startObj = resolveRef(tp.QuestStartState);
+
+    const states = {};
+    const nextQuests = [];
+    const rewardEvents = [];
+
+    for (const o of data) {
+      if (o.Type !== 'QuestState') continue;
+      const sp = o.Properties || {};
+      const sid = sp.ID || o.Name;
+      const desc = getText(sp.Description);
+      let nt = sp.StateNodeType || '';
+      if (nt.includes('::')) nt = nt.split('::').pop();
+      const outB = (sp.Branches || []).map(resolveRef).filter(Boolean).map(bo => bo.Properties?.ID || bo.Name);
+      for (const eref of (sp.Events || [])) {
+        const eo = resolveRef(eref);
+        if (!eo) continue;
+        const ep = eo.Properties || {};
+        if (eo.Type === 'NarrativeEvent_QuestBegin') {
+          const nq = assetShort(ep.Quest);
+          if (nq && !nextQuests.includes(nq)) nextQuests.push(nq);
+        } else if (eo.Type === 'NE_ActivateReward_C') {
+          rewardEvents.push({ p: assetShort(ep.RewardPool), k: ep.RewardKey || '' });
+        }
+      }
+      const se = {};
+      if (desc) se.d = desc;
+      if (nt) se.t = nt;
+      if (outB.length) se.b = outB;
+      states[sid] = se;
+    }
+
+    const branches = {};
+    for (const o of data) {
+      if (o.Type !== 'QuestBranch') continue;
+      const bp = o.Properties || {};
+      const bid = bp.ID || o.Name;
+      const destObj = resolveRef(bp.DestinationState);
+      const destId = destObj ? (destObj.Properties?.ID || destObj.Name) : '';
+      const tasks = (bp.QuestTasks || []).map(resolveRef).filter(Boolean).map(to => {
+        const ttype = (to.Type || '').replace(/^QuestObjective_/, '');
+        const p = to.Properties || {};
+        let desc = getText(p.DescriptionOverride);
+        if (!desc) {
+          for (const fk of ['DialogueLine', 'QuestLocation', 'Item', 'BuildPart', 'Recipe', 'Recording', 'RadioMessage', 'QuestInteractable', 'QuestStorage', 'RenovationZone', 'RewardKey']) {
+            if (p[fk]) { desc = typeof p[fk] === 'string' ? p[fk] : assetShort(p[fk]); break; }
+          }
+        }
+        const entry = { n: desc || ttype, ty: ttype };
+        if (p.RequiredQuantity && p.RequiredQuantity !== 1) entry.q = p.RequiredQuantity;
+        if (p.bRetroactive) entry.r = 1;
+        if (p.bOptional) entry.o = 1;
+        if (ttype === 'ItemCollectReward') entry.rw = [assetShort(p.RewardPool), p.RewardKey || ''];
+        const hint = assetShort(p.DialogueLine) || assetShort(p.QuestLocation) || p.RewardKey || '';
+        if (hint) entry.h = hint;
+        return entry;
+      });
+      branches[bid] = { to: destId, tk: tasks };
+    }
+
+    const entry = {
+      t: getText(dp.QuestName) || cls,
+      m: dp.bMainQuest ? 1 : 0,
+      s: startObj ? (startObj.Properties?.ID || startObj.Name) : '',
+      st: states,
+      br: branches
+    };
+    const g = getText(dp.GeneralObjective);
+    if (g) entry.g = g;
+    if (dp.QuestID) entry.id = dp.QuestID;
+    if (nextQuests.length) entry.nx = nextQuests;
+    if (rewardEvents.length) entry.rw = rewardEvents;
+    return [cls, entry];
+  }
+
+  function importFModelJsonFiles(files) {
+    let imported = 0;
+    const promises = Array.from(files).map(file => file.text().then(txt => {
+      const data = JSON.parse(txt);
+      if (Array.isArray(data)) {
+        const parsed = parseFModelQuestJson(data);
+        if (parsed) { QUEST_DB[parsed[0]] = parsed[1]; imported++; }
+      } else if (data && typeof data === 'object') {
+        for (const [k, v] of Object.entries(data)) { QUEST_DB[k] = v; imported++; }
+      }
+    }));
+    Promise.all(promises).then(() => {
+      state.importedMetaCount += imported;
+      renderAll();
+      showToast(`Imported ${imported} quest definition${imported === 1 ? '' : 's'}`);
+    }).catch(err => alert('Failed to parse JSON: ' + err.message));
+  }
+
+  // =========================================================================
+  // Inventory Parser & Serializer
+  // =========================================================================
+  function parseSlotList(raw) {
+    if (!raw) return [];
+    return raw.split('@').slice(1).map(tok => {
+      const eq = tok.indexOf('=');
+      if (eq === -1) {
+        const parts = tok.split('&');
+        return { slot: null, id: parts[0], amount: parts[1] || '1', dur: parts[2] ?? '', extra: parts.slice(3) };
+      }
+      const slot = tok.slice(0, eq);
+      const parts = tok.slice(eq + 1).split('&');
+      return { slot, id: parts[0], amount: parts[1] || '1', dur: parts[2] ?? '', extra: parts.slice(3) };
+    });
+  }
+
+  function serializeSlotList(items) {
+    return items.map(it => {
+      const fields = [it.id, String(it.amount)];
+      if (it.dur !== '' && it.dur !== undefined) fields.push(String(it.dur));
+      if (it.extra && it.extra.length) fields.push(...it.extra);
+      return it.slot !== null && it.slot !== undefined ? `@${it.slot}=${fields.join('&')}` : `@${fields.join('&')}`;
+    }).join('');
+  }
+
+  function parseEquipment(raw) {
+    if (!raw) return [];
+    return raw.split('#').slice(1).map(chunk => {
+      const gt = chunk.indexOf('>');
+      const head = gt === -1 ? chunk : chunk.slice(0, gt);
+      const inner = gt === -1 ? '' : chunk.slice(gt + 1);
+      const eq = head.indexOf('=');
+      const slot = head.slice(0, eq);
+      const parts = head.slice(eq + 1).split('&');
+      return {
+        slot, id: parts[0], amount: parts[1] || '1', dur: parts[2] ?? '', extra: parts.slice(3),
+        contents: parseSlotList(inner)
+      };
+    });
+  }
+
+  function serializeEquipment(gear) {
+    return gear.map(g => {
+      const fields = [g.id, String(g.amount)];
+      if (g.dur !== '' && g.dur !== undefined) fields.push(String(g.dur));
+      if (g.extra && g.extra.length) fields.push(...g.extra);
+      return `#${g.slot}=${fields.join('&')}>${serializeSlotList(g.contents)}`;
+    }).join('');
+  }
+
+  // =========================================================================
+  // Rendering
+  // =========================================================================
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function switchTab(tabName) {
+    state.activeTab = tabName;
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tabName));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== `tab-${tabName}`));
+  }
+
+  function renderAll() {
+    renderMetaBar();
+    const qs = getQuestSystem();
+    document.getElementById('cntQuests').textContent = qs ? qs.quests.length : 0;
+    document.getElementById('cntRewards').textContent = qs ? qs.rewardPools.reduce((a, p) => a + p.items.length, 0) : 0;
+    document.getElementById('cntTasks').textContent = qs ? qs.tasks.length : 0;
+
+    renderQuestsTab(qs);
+    renderRewardsTab(qs);
+    renderTasksTab(qs);
+    renderPlayerTab();
+    renderInspectTab();
+  }
+
+  function renderMetaBar() {
+    const m = state.meta;
+    const hrs = m.TotalPlayTime ? (parseFloat(m.TotalPlayTime) / 3600).toFixed(1) + 'h' : '—';
+    const playerOpts = state.players.map((p, i) =>
+      `<option value="${i}" ${i === state.selectedPlayerIdx ? 'selected' : ''}>${p.uuid.slice(0, 12)}… ${p.uuid === state.plainUuid ? '(Host)' : ''}</option>`
+    ).join('');
+
+    document.getElementById('metaBar').innerHTML = `
+      <div class="meta-item"><span class="lbl">File</span><span class="val mono">${esc(state.filename)}</span></div>
+      <div class="meta-item"><span class="lbl">Slot / Map</span><span class="val">${esc(m.SlotName || '—')} · ${esc(m.LevelName || '—')}</span></div>
+      <div class="meta-item"><span class="lbl">Playtime</span><span class="val">${hrs}</span></div>
+      <div class="meta-item"><span class="lbl">Saved</span><span class="val">${esc((m.LastUpdatedAt || m.Date || '—').replace('T', ' ').slice(0, 19))}</span></div>
+      <div class="meta-item"><span class="lbl">Player</span><select id="selPlayer">${playerOpts}</select></div>
+      <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
+        ${state.roundTripOk ? '<span class="badge done">Format Verified</span>' : '<span class="badge warn">Non-standard Padding</span>'}
+        ${state.dirty ? '<span class="badge warn">Unsaved Changes</span>' : '<span class="badge active">Clean</span>'}
+      </div>
+    `;
+    document.getElementById('selPlayer').onchange = e => {
+      state.selectedPlayerIdx = parseInt(e.target.value, 10);
+      renderAll();
+    };
+  }
+
+  // --- TAB 1: QUESTS & OBJECTIVES ---
+  function renderQuestsTab(qs) {
+    const el = document.getElementById('tab-quests');
+    if (!qs) { el.innerHTML = '<div class="notice">No QuestSystem data found for this player.</div>'; return; }
+
+    // Map claimed rewards for instant lookup
+    const claimedRewards = new Set();
+    qs.rewardPools.forEach(p => p.items.forEach(it => claimedRewards.add(it.key.toLowerCase())));
+
+    const filter = state.questSearch.toLowerCase();
+    const mapped = qs.quests.map((q, idx) => {
+      const meta = getQuestMeta(q.classPath);
+      const status = getQuestStatus(q);
+      const title = prettifyQuestName(q.classPath);
+      const cls = getBpClassName(q.classPath);
+      return { q, idx, meta, status, title, cls };
+    });
+
+    const activeCnt = mapped.filter(x => x.status === 'active').length;
+    const doneCnt = mapped.filter(x => x.status === 'completed').length;
+
+    const filtered = mapped.filter(({ q, meta, status, title, cls }) => {
+      if (state.questStatusFilter === 'active' && status !== 'active') return false;
+      if (state.questStatusFilter === 'completed' && status !== 'completed') return false;
+      if (!filter) return true;
+      if (title.toLowerCase().includes(filter) || cls.toLowerCase().includes(filter) || q.currentState.toLowerCase().includes(filter)) return true;
+      if (meta?.g?.toLowerCase().includes(filter)) return true;
+      if (meta?.br && Object.values(meta.br).some(b => b.tk.some(t => t.n.toLowerCase().includes(filter)))) return true;
+      return false;
+    });
+
+    // Show active quests first, then most recently added quests
+    filtered.sort((a, b) => {
+      if (a.status === 'active' && b.status !== 'active') return -1;
+      if (b.status === 'active' && a.status !== 'active') return 1;
+      return b.idx - a.idx;
+    });
+
+    el.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <strong>Tracked HUD Quests (<code>@ActiveQuests</code>)</strong>
+            <div class="subpath">Rewinding a quest below automatically adds its <code>QuestID</code> here so it appears tracked in-game.</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="text" id="newActiveQuestId" placeholder="Add QuestID..." style="width:180px;" />
+            <button class="sm" id="btnAddActiveQuest">+ Add</button>
+          </div>
+        </div>
+        <div class="pill-bar" style="margin-top:10px;margin-bottom:0;">
+          ${qs.activeQuests.length ? qs.activeQuests.map((id, i) => `
+            <span class="badge active" style="padding:4px 10px;font-size:12px;">
+              ${esc(id)}
+              <button class="xs danger" data-del-active="${i}" style="padding:0 5px;margin-left:4px;border:none;background:transparent;">&times;</button>
+            </span>`).join('') : '<span style="color:var(--text-muted);font-size:12px;">None currently tracked</span>'}
+        </div>
+      </div>
+
+      <div class="pill-bar">
+        <span class="chip ${state.questStatusFilter === 'all' ? 'active' : ''}" data-qstat="all">All Quests (${mapped.length})</span>
+        <span class="chip ${state.questStatusFilter === 'active' ? 'active' : ''}" data-qstat="active">In Progress (${activeCnt})</span>
+        <span class="chip ${state.questStatusFilter === 'completed' ? 'active' : ''}" data-qstat="completed">Completed (${doneCnt})</span>
+      </div>
+
+      <div class="toolbar">
+        <input type="search" id="questSearch" placeholder="Search quests or objective text (e.g. Church, Sean, Tribal, Dog)..." value="${esc(state.questSearch)}" />
+        <button class="sm" id="btnExpandAll">Expand All</button>
+        <button class="sm" id="btnCollapseAll">Collapse All</button>
+      </div>
+
+      ${filtered.map(({ q, idx, meta, status, title, cls }) => {
+        const isOpen = state.expandedQuests.has(idx);
+        const branchLookup = new Map(q.branches.map((b, bi) => [b.id, { b, bi }]));
+        const orderedStates = getOrderedStates(q, meta);
+        const shownBranches = new Set();
+
+        const stepsHtml = orderedStates.map((stObj, stepPos) => {
+          const sid = stObj.id;
+          const stMeta = meta?.st?.[sid];
+          const isCur = sid === q.currentState;
+          const isSuccess = stMeta?.t === 'Success' || sid === 'QuestState_Final';
+          const outBranchIds = stMeta?.b || [];
+
+          const branchBlocks = outBranchIds.map(bid => {
+            shownBranches.add(bid);
+            const saved = branchLookup.get(bid);
+            const bMeta = meta?.br?.[bid];
+            if (!saved && !bMeta) return '';
+            const counts = saved ? saved.b.counts : (bMeta?.tk || []).map(() => 0);
+            const bi = saved ? saved.bi : -1;
+            const tasks = bMeta?.tk || counts.map((_, ci) => ({ n: `Objective ${ci + 1}`, ty: '' }));
+
+            return `
+              <div class="obj-list">
+                ${tasks.map((tk, ci) => {
+                  const curVal = counts[ci] ?? 0;
+                  const reqVal = tk.q || 1;
+                  const checked = curVal >= reqVal;
+                  const rwKey = tk.rw?.[1];
+                  const isRwClaimed = rwKey && claimedRewards.has(rwKey.toLowerCase());
+                  const hintKw = hintToTaskKeyword(tk);
+                  return `
+                  <div class="obj-row">
+                    <div class="obj-left">
+                      <button class="obj-check ${checked ? 'checked' : ''}" ${bi === -1 ? 'disabled' : ''} data-toggle-obj="${idx}:${bi}:${ci}:${reqVal}" title="Click to toggle ${checked ? 'incomplete (0)' : 'complete (' + reqVal + ')'}">
+                        ${checked ? '✓' : ''}
+                      </button>
+                      <div>
+                        <div style="font-size:13px;font-weight:500;">${esc(tk.n)}</div>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:2px;">
+                          <span class="mono" style="font-size:10.5px;color:var(--text-muted);">${esc(bid)}${tk.ty ? ' · ' + esc(tk.ty) : ''}</span>
+                          ${tk.r ? '<span class="badge warn" style="font-size:10px;padding:0 5px;" title="Checks @TaskList retroactively on load — clear matching TaskList flags if resetting">Retroactive</span>' : ''}
+                          ${tk.o ? '<span class="badge side" style="font-size:10px;padding:0 5px;">Optional</span>' : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="obj-right">
+                      ${isRwClaimed ? `<button class="xs warn" data-quick-unclaim="${esc(rwKey)}" title="This reward box is marked already claimed in #QuestRewards">Unclaim ${esc(rwKey)}</button>` : ''}
+                      ${hintKw ? `<button class="xs" data-jump-task="${esc(hintKw)}" title="View/clear matching @TaskList flags for '${esc(hintKw)}'">Flags: ${esc(hintKw)}</button>` : ''}
+                      ${bi !== -1 ? `
+                        <input type="number" min="0" value="${curVal}" data-bcount="${idx}:${bi}:${ci}" />
+                        <span style="font-size:11px;color:var(--text-muted);">/ ${reqVal}</span>
+                      ` : ''}
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>`;
+          }).join('');
+
+          return `
+            <div class="step-card ${isCur ? 'current' : ''} ${!stObj.visited ? 'future' : ''}">
+              <div class="step-top">
+                <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                  <span class="badge ${isCur ? 'warn' : (isSuccess ? 'done' : (stObj.visited ? 'active' : 'side'))}">
+                    ${isCur ? 'CURRENT' : (isSuccess ? 'COMPLETED' : (stObj.visited ? `STEP ${stepPos + 1}` : 'UPCOMING'))}
+                  </span>
+                  <span class="mono" style="font-size:12px;color:var(--text-dim);">${esc(sid)}</span>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  ${!isCur && !isSuccess ? `<button class="xs primary" data-rewind-id="${idx}:${esc(sid)}" title="Set current state here, trim later states, and zero all downstream objectives">Rewind to this step</button>` : ''}
+                </div>
+              </div>
+              ${stMeta?.d ? `<div class="step-desc">“${esc(stMeta.d)}”</div>` : ''}
+              ${branchBlocks}
+            </div>`;
+        }).join('');
+
+        // Any extra branches not linked from visited/BFS states (e.g., optional/unmapped branches)
+        const extraBranches = q.branches
+          .map((b, bi) => ({ b, bi }))
+          .filter(({ b }) => !shownBranches.has(b.id));
+
+        const extraHtml = extraBranches.length ? `
+          <div class="step-card future">
+            <div class="step-top"><span class="badge side">Other / Optional Branches</span></div>
+            <div class="obj-list">
+              ${extraBranches.map(({ b, bi }) => {
+                const bMeta = meta?.br?.[b.id];
+                const tasks = bMeta?.tk || b.counts.map((_, ci) => ({ n: `Task ${ci + 1}`, ty: '' }));
+                return tasks.map((tk, ci) => `
+                  <div class="obj-row">
+                    <div class="obj-left">
+                      <span class="mono" style="font-size:12px;color:var(--ice);">${esc(b.id)}</span>
+                      <span style="font-size:13px;">${esc(tk.n)}</span>
+                      ${tk.o ? '<span class="badge side" style="font-size:10px;">Optional</span>' : ''}
+                    </div>
+                    <div class="obj-right">
+                      <input type="number" min="0" value="${b.counts[ci] ?? 0}" data-bcount="${idx}:${bi}:${ci}" />
+                    </div>
+                  </div>`).join('');
+              }).join('')}
+            </div>
+          </div>` : '';
+
+        return `
+        <div class="card">
+          <div class="card-header">
+            <div style="cursor:pointer;flex:1;" data-toggle-q="${idx}">
+              <div class="card-title">
+                <span style="color:var(--text-muted);font-size:12px;">${isOpen ? '▼' : '▶'}</span>
+                <span>${esc(title)}</span>
+                ${meta ? `<span class="badge ${meta.m ? 'main' : 'side'}">${meta.m ? 'MAIN' : 'SIDE'}</span>` : ''}
+                <span class="badge ${status === 'completed' ? 'done' : (status === 'failed' ? 'danger' : 'active')}">
+                  ${status === 'completed' ? 'Completed' : (status === 'failed' ? 'Failed' : 'In Progress')}
+                </span>
+                ${meta?.id ? `<span class="mono" style="font-size:11px;color:var(--text-muted);">ID: ${esc(meta.id)}</span>` : ''}
+              </div>
+              ${meta?.g ? `<div class="subtitle">${esc(meta.g)}</div>` : ''}
+              <div class="subpath">
+                ${esc(cls)} · State: <span style="color:var(--text-dim);">${esc(q.currentState)}</span>
+                ${meta?.nx?.length ? ` · Unlocks → <span style="color:var(--ice);">${meta.nx.map(n => esc(QUEST_DB[n]?.t || n)).join(', ')}</span>` : ''}
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="sm" data-toggle-q="${idx}">${isOpen ? 'Hide Steps' : 'Inspect / Reset'}</button>
+              <button class="sm danger" data-delete-quest="${idx}">Remove</button>
+            </div>
+          </div>
+
+          ${isOpen ? `
+            <div class="step-list">
+              ${stepsHtml}
+              ${extraHtml}
+            </div>
+          ` : ''}
+        </div>`;
+      }).join('')}
+    `;
+
+    el.querySelectorAll('[data-qstat]').forEach(c => {
+      c.onclick = () => { state.questStatusFilter = c.dataset.qstat; renderQuestsTab(getQuestSystem()); };
+    });
+
+    el.querySelector('#questSearch').oninput = e => {
+      state.questSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderQuestsTab(getQuestSystem());
+      const inp = el.querySelector('#questSearch');
+      inp.focus(); inp.setSelectionRange(pos, pos);
+    };
+
+    el.querySelector('#btnExpandAll').onclick = () => {
+      filtered.forEach(x => state.expandedQuests.add(x.idx));
+      renderQuestsTab(getQuestSystem());
+    };
+    el.querySelector('#btnCollapseAll').onclick = () => {
+      state.expandedQuests.clear();
+      renderQuestsTab(getQuestSystem());
+    };
+
+    el.querySelectorAll('[data-toggle-q]').forEach(node => {
+      node.onclick = () => {
+        const qi = parseInt(node.dataset.toggleQ, 10);
+        if (state.expandedQuests.has(qi)) state.expandedQuests.delete(qi);
+        else state.expandedQuests.add(qi);
+        renderQuestsTab(getQuestSystem());
+      };
+    });
+
+    el.querySelector('#btnAddActiveQuest').onclick = () => {
+      const val = el.querySelector('#newActiveQuestId').value.trim();
+      if (!val) return;
+      const cur = getQuestSystem();
+      if (!cur.activeQuests.includes(val)) {
+        cur.activeQuests.push(val);
+        saveQuestSystem(cur);
+        renderAll();
+        showToast(`Added "${val}" to @ActiveQuests`);
+      }
+    };
+
+    el.querySelectorAll('[data-del-active]').forEach(btn => {
+      btn.onclick = () => {
+        const cur = getQuestSystem();
+        cur.activeQuests.splice(parseInt(btn.dataset.delActive, 10), 1);
+        saveQuestSystem(cur);
+        renderAll();
+      };
+    });
+
+    el.querySelectorAll('[data-rewind-id]').forEach(btn => {
+      btn.onclick = () => {
+        const sep = btn.dataset.rewindId.indexOf(':');
+        const qi = parseInt(btn.dataset.rewindId.slice(0, sep), 10);
+        const sid = btn.dataset.rewindId.slice(sep + 1);
+        const cur = getQuestSystem();
+        const zeroed = smartRewindQuest(cur, qi, sid);
+        saveQuestSystem(cur);
+        state.expandedQuests.add(qi);
+        renderAll();
+        showToast(`Rewound "${prettifyQuestName(cur.quests[qi].classPath)}" to ${sid} (${zeroed} downstream branch${zeroed === 1 ? '' : 'es'} reset)`);
+      };
+    });
+
+    el.querySelectorAll('[data-toggle-obj]').forEach(btn => {
+      btn.onclick = () => {
+        const [qi, bi, ci, req] = btn.dataset.toggleObj.split(':').map(Number);
+        const cur = getQuestSystem();
+        const curVal = cur.quests[qi].branches[bi].counts[ci];
+        cur.quests[qi].branches[bi].counts[ci] = curVal >= req ? 0 : req;
+        saveQuestSystem(cur);
+        renderAll();
+      };
+    });
+
+    el.querySelectorAll('[data-bcount]').forEach(inp => {
+      inp.onchange = () => {
+        const [qi, bi, ci] = inp.dataset.bcount.split(':').map(Number);
+        const cur = getQuestSystem();
+        cur.quests[qi].branches[bi].counts[ci] = Math.max(0, parseInt(inp.value, 10) || 0);
+        saveQuestSystem(cur);
+        renderAll();
+      };
+    });
+
+    el.querySelectorAll('[data-quick-unclaim]').forEach(btn => {
+      btn.onclick = () => {
+        const keyLower = btn.dataset.quickUnclaim.toLowerCase();
+        const cur = getQuestSystem();
+        let removed = false;
+        cur.rewardPools = cur.rewardPools.map(p => {
+          const before = p.items.length;
+          p.items = p.items.filter(it => it.key.toLowerCase() !== keyLower);
+          if (p.items.length !== before) removed = true;
+          return p;
+        }).filter(p => p.items.length > 0);
+        cur.tasks = cur.tasks.filter(t => !(t.key.toLowerCase().startsWith('item_collectreward_') && t.key.toLowerCase().endsWith('_' + keyLower)));
+        if (removed) {
+          saveQuestSystem(cur);
+          renderAll();
+          showToast(`Unclaimed "${btn.dataset.quickUnclaim}" from #QuestRewards & @TaskList`);
+        }
+      };
+    });
+
+    el.querySelectorAll('[data-jump-task]').forEach(btn => {
+      btn.onclick = () => {
+        state.taskFilter = 'all';
+        state.taskSearch = btn.dataset.jumpTask;
+        switchTab('tasks');
+        renderTasksTab(getQuestSystem());
+      };
+    });
+
+    el.querySelectorAll('[data-delete-quest]').forEach(btn => {
+      btn.onclick = () => {
+        const qi = parseInt(btn.dataset.deleteQuest, 10);
+        const cur = getQuestSystem();
+        const name = prettifyQuestName(cur.quests[qi].classPath);
+        if (!confirm(`Remove "${name}" from @AllQuests completely?`)) return;
+        const meta = getQuestMeta(cur.quests[qi].classPath);
+        cur.quests.splice(qi, 1);
+        if (meta?.id) cur.activeQuests = cur.activeQuests.filter(x => x !== meta.id);
+        state.expandedQuests.delete(qi);
+        saveQuestSystem(cur);
+        renderAll();
+        showToast(`Removed "${name}"`);
+      };
+    });
+  }
+
+  // --- TAB 2: REWARD BOXES ---
+  function renderRewardsTab(qs) {
+    const el = document.getElementById('tab-rewards');
+    if (!qs) { el.innerHTML = '<div class="notice">No QuestSystem data found.</div>'; return; }
+
+    el.innerHTML = `
+      <div class="notice info">
+        <strong>Stuck NPC Reward Crates:</strong> When an NPC puts supplies or blueprints in a reward container (e.g. Sean's supplies for Anna, Skinwalker's Tailoring Bench crate, or Robyn's village box), Permafrost tracks claimed items in <code>#QuestRewards</code> and <code>@TaskList</code>. Unclaiming clears both so the box repopulates.
+      </div>
+      ${qs.rewardPools.length === 0 ? '<div class="card" style="color:var(--text-muted);">No claimed reward pools in this save.</div>' : qs.rewardPools.map((pool, pIdx) => `
+        <div class="card">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div class="card-title mono">${esc(pool.poolName)}</div>
+            <button class="sm danger" data-clear-pool="${pIdx}">Clear Entire Pool &amp; Task Flags</button>
+          </div>
+          <table>
+            <thead><tr><th>Reward ID</th><th>Saved Value</th><th>Matching @TaskList Flag</th><th style="width:160px;">Action</th></tr></thead>
+            <tbody>
+              ${pool.items.map((it, iIdx) => {
+                const taskKey = `item_collectreward_${pool.poolName}_${it.key}`.toLowerCase();
+                const hasTask = qs.tasks.some(t => t.key.toLowerCase() === taskKey);
+                return `
+                <tr>
+                  <td class="mono">${esc(it.key)}</td>
+                  <td class="mono">${esc(it.val)}</td>
+                  <td class="mono" style="font-size:12px;color:${hasTask ? 'var(--amber)' : 'var(--text-muted)'};">${hasTask ? esc(taskKey) : 'Not in @TaskList'}</td>
+                  <td><button class="sm warn" data-unclaim="${pIdx}:${iIdx}">Unclaim Reward</button></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `).join('')}
+    `;
+
+    el.querySelectorAll('[data-unclaim]').forEach(btn => {
+      btn.onclick = () => {
+        const [pi, ii] = btn.dataset.unclaim.split(':').map(Number);
+        const cur = getQuestSystem();
+        const pool = cur.rewardPools[pi];
+        const it = pool.items[ii];
+        const taskKey = `item_collectreward_${pool.poolName}_${it.key}`.toLowerCase();
+        pool.items.splice(ii, 1);
+        if (pool.items.length === 0) cur.rewardPools.splice(pi, 1);
+        cur.tasks = cur.tasks.filter(t => t.key.toLowerCase() !== taskKey);
+        saveQuestSystem(cur);
+        renderAll();
+        showToast(`Unclaimed ${it.key} from ${pool.poolName}`);
+      };
+    });
+
+    el.querySelectorAll('[data-clear-pool]').forEach(btn => {
+      btn.onclick = () => {
+        const pi = parseInt(btn.dataset.clearPool, 10);
+        const cur = getQuestSystem();
+        const pool = cur.rewardPools[pi];
+        const prefix = `item_collectreward_${pool.poolName.toLowerCase()}_`;
+        cur.rewardPools.splice(pi, 1);
+        cur.tasks = cur.tasks.filter(t => !t.key.toLowerCase().startsWith(prefix));
+        saveQuestSystem(cur);
+        renderAll();
+        showToast(`Cleared reward pool ${pool.poolName}`);
+      };
+    });
+  }
+
+  // --- TAB 3: TASK & DIALOGUE FLAGS ---
+  function categorizeTask(key) {
+    const k = key.toLowerCase();
+    if (k.startsWith('playdialoguenode_') || k.startsWith('npc_talk_')) return 'dialogue';
+    if (k.startsWith('location_find_') || k.startsWith('open_door_') || k.startsWith('open_storage_')) return 'location';
+    if (k.startsWith('item_collectreward_')) return 'reward';
+    if (k.startsWith('item_') || k.startsWith('recipe_') || k.startsWith('build_')) return 'item';
+    return 'other';
+  }
+
+  function detectNpcKeywords(tasks) {
+    const counts = {};
+    for (const t of tasks) {
+      const m = t.key.match(/^playdialoguenode_bp_dialogue_([a-z0-9]+?)(?:_|_ea)/i);
+      if (m) {
+        let npc = m[1].toLowerCase();
+        if (npc.startsWith('annaivas')) npc = 'anna';
+        if (npc === 'the') npc = 'mule';
+        counts[npc] = (counts[npc] || 0) + 1;
+      }
+    }
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  }
+
+  function renderTasksTab(qs) {
+    const el = document.getElementById('tab-tasks');
+    if (!qs) { el.innerHTML = '<div class="notice">No QuestSystem data found.</div>'; return; }
+
+    const cats = { all: qs.tasks.length, dialogue: 0, location: 0, reward: 0, item: 0, other: 0 };
+    qs.tasks.forEach(t => cats[categorizeTask(t.key)]++);
+    const npcs = detectNpcKeywords(qs.tasks);
+
+    const search = state.taskSearch.toLowerCase();
+    const filtered = qs.tasks
+      .map((t, idx) => ({ t, idx, cat: categorizeTask(t.key) }))
+      .filter(({ t, cat }) => (state.taskFilter === 'all' || cat === state.taskFilter) && (!search || t.key.toLowerCase().includes(search)));
+
+    el.innerHTML = `
+      <div class="notice info">
+        <strong>Why clear flags here?</strong> Retroactive objectives (marked <span class="badge warn">Retroactive</span>) and NPC conversations check <code>@TaskList</code>. If you rewind a quest, clearing that NPC's dialogue flags and any retroactive location/reward flags ensures the step doesn't auto-skip or lock dialogue.
+      </div>
+      <div class="pill-bar">
+        ${[
+          ['all', `All (${cats.all})`], ['dialogue', `NPC Dialogues (${cats.dialogue})`],
+          ['location', `Locations & Doors (${cats.location})`], ['reward', `Collected Rewards (${cats.reward})`],
+          ['item', `Items / Recipes / Build (${cats.item})`], ['other', `Other (${cats.other})`]
+        ].map(([k, lbl]) => `<span class="chip ${state.taskFilter === k ? 'active' : ''}" data-tcat="${k}">${lbl}</span>`).join('')}
+      </div>
+      ${npcs.length ? `
+        <div class="pill-bar" style="align-items:center;">
+          <span style="font-size:12px;color:var(--text-muted);margin-right:4px;">Quick NPC filter:</span>
+          ${npcs.map(([npc, cnt]) => `<span class="chip ${state.taskSearch.toLowerCase() === npc ? 'active' : ''}" data-npc="${esc(npc)}">${esc(npc)} (${cnt})</span>`).join('')}
+          ${state.taskSearch ? `<span class="chip" data-npc="">Clear filter</span>` : ''}
+        </div>` : ''}
+      <div class="toolbar">
+        <input type="search" id="taskSearch" placeholder="Search @TaskList (e.g. sean, anna, church, skinwalker)..." value="${esc(state.taskSearch)}" />
+        <button class="danger" id="btnBulkDeleteTasks" ${filtered.length === 0 || (!search && state.taskFilter === 'all') ? 'disabled' : ''}>
+          Delete All Matching (${filtered.length})
+        </button>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div style="max-height:480px;overflow:auto;">
+          <table>
+            <thead><tr><th style="width:95px;">Category</th><th>Task / Dialogue Key</th><th style="width:100px;">Count</th><th style="width:80px;">Action</th></tr></thead>
+            <tbody>
+              ${filtered.slice(0, 300).map(({ t, idx, cat }) => `
+                <tr>
+                  <td><span class="badge ${cat === 'reward' ? 'warn' : cat === 'dialogue' ? 'active' : 'done'}">${cat}</span></td>
+                  <td class="mono" style="font-size:12px;word-break:break-all;">${esc(t.key)}</td>
+                  <td><input type="number" min="0" value="${esc(t.count)}" data-tcount="${idx}" style="width:70px;padding:3px 6px;" /></td>
+                  <td><button class="sm danger" data-tdel="${idx}">Delete</button></td>
+                </tr>`).join('')}
+              ${filtered.length > 300 ? `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">Showing first 300 of ${filtered.length} matches.</td></tr>` : ''}
+              ${filtered.length === 0 ? `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:20px;">No matching entries.</td></tr>` : ''}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    el.querySelectorAll('[data-tcat]').forEach(c => { c.onclick = () => { state.taskFilter = c.dataset.tcat; renderTasksTab(getQuestSystem()); }; });
+    el.querySelectorAll('[data-npc]').forEach(c => { c.onclick = () => { state.taskSearch = c.dataset.npc; renderTasksTab(getQuestSystem()); }; });
+    el.querySelector('#taskSearch').oninput = e => {
+      state.taskSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderTasksTab(getQuestSystem());
+      const inp = el.querySelector('#taskSearch');
+      inp.focus(); inp.setSelectionRange(pos, pos);
+    };
+    el.querySelector('#btnBulkDeleteTasks').onclick = () => {
+      if (!confirm(`Delete all ${filtered.length} currently matching @TaskList entries?`)) return;
+      const toRemove = new Set(filtered.map(f => f.idx));
+      const cur = getQuestSystem();
+      cur.tasks = cur.tasks.filter((_, i) => !toRemove.has(i));
+      saveQuestSystem(cur);
+      renderAll();
+      showToast(`Deleted ${toRemove.size} @TaskList entries`);
+    };
+    el.querySelectorAll('[data-tdel]').forEach(btn => {
+      btn.onclick = () => {
+        const cur = getQuestSystem();
+        cur.tasks.splice(parseInt(btn.dataset.tdel, 10), 1);
+        saveQuestSystem(cur);
+        renderAll();
+      };
+    });
+    el.querySelectorAll('[data-tcount]').forEach(inp => {
+      inp.onchange = () => {
+        const cur = getQuestSystem();
+        cur.tasks[parseInt(inp.dataset.tcount, 10)].count = inp.value;
+        saveQuestSystem(cur);
+        renderMetaBar();
+      };
+    });
+  }
+
+  // --- TAB 4: PLAYER & INVENTORY ---
+  function renderPlayerTab() {
+    const el = document.getElementById('tab-player');
+    const statKeys = [
+      ['health', 'Health'], ['MaxHealth', 'Max Health'],
+      ['stamina', 'Stamina'], ['MaxStamina', 'Max Stamina'],
+      ['energy', 'Energy'], ['MaxEnergy', 'Max Energy'],
+      ['hunger', 'Hunger'], ['MaxHunger', 'Max Hunger'],
+      ['BodyWarmth', 'Body Warmth'], ['MaxBodyWarmth', 'Max Body Warmth'],
+      ['PointsAmount', 'Skill Points'], ['ThreatScore', 'Threat Score']
+    ];
+
+    const pawnRaw = getEntry('PawnLocation') || '';
+    const pawnParts = pawnRaw.split('|');
+    const [px = '', py = '', pz = ''] = (pawnParts[0] || '').split(',');
+    const bedRaw = getEntry('BedRespawnLocation') || '';
+    const bedM = bedRaw.match(/X=([-\d.]+)\s+Y=([-\d.]+)\s+Z=([-\d.]+)/);
+
+    const skillCount = parseInt(getEntry('CharacterSkillsComponent_SkillCount') || '0', 10);
+    const skills = [];
+    for (let i = 0; i < skillCount; i++) {
+      const raw = getEntry(`CharacterSkillsComponent_Skill_${i}`);
+      if (raw) { try { skills.push({ idx: i, data: JSON.parse(raw) }); } catch {} }
+    }
+
+    const hotbar = parseSlotList(getEntry('BaseInvSlots') || '');
+    const equipment = parseEquipment(getEntry('Equipment') || '');
+
+    el.innerHTML = `
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header" style="margin-bottom:8px;">
+            <div class="card-title">Vitals &amp; Character</div>
+            <button class="sm" id="btnMaxVitals">Restore Vitals to Max</button>
+          </div>
+          ${statKeys.map(([k, lbl]) => `
+            <div class="stat-row">
+              <label>${lbl} <span class="mono" style="font-size:11px;color:var(--text-muted);">(${k})</span></label>
+              <input type="number" step="any" value="${esc(getEntry(k) ?? '')}" data-stat="${k}" />
+            </div>`).join('')}
+          <div class="stat-row"><label>Life State</label><input type="text" value="${esc(getEntry('LifeStateTag') ?? '')}" data-stat="LifeStateTag" /></div>
+          <div class="stat-row"><label>Companion Name</label><input type="text" value="${esc(getEntry('CharacterCustomization_CompanionName') ?? '')}" data-stat="CharacterCustomization_CompanionName" /></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header" style="margin-bottom:8px;">
+            <div class="card-title">Position &amp; Unstuck</div>
+            <button class="sm warn" id="btnTpBed" ${bedM ? '' : 'disabled'}>Teleport to Bed (+50 Z)</button>
+          </div>
+          <p style="font-size:12px;color:var(--text-dim);margin-top:0;">If stuck in terrain or falling through the map, raise <code>Z</code> or teleport back to your claimed bed.</p>
+          <div class="stat-row"><label>Player X</label><input type="number" step="any" id="posX" value="${esc(px)}" style="width:160px;" /></div>
+          <div class="stat-row"><label>Player Y</label><input type="number" step="any" id="posY" value="${esc(py)}" style="width:160px;" /></div>
+          <div class="stat-row"><label>Player Z</label><input type="number" step="any" id="posZ" value="${esc(pz)}" style="width:160px;" /></div>
+          <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end;">
+            <button class="sm" id="btnNudgeZ">Raise Z +200</button>
+            <button class="sm primary" id="btnSavePos">Apply Coordinates</button>
+          </div>
+          <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+          <div class="stat-row">
+            <label>Bed Respawn Location</label>
+            <span class="mono" style="font-size:12px;color:var(--text-dim);">${bedM ? `X=${bedM[1]}, Y=${bedM[2]}, Z=${bedM[3]}` : 'No bed claimed'}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" style="margin-bottom:10px;">Skills (${skills.length})</div>
+        <div class="grid-3">
+          ${skills.map(s => `
+            <div class="branch-box">
+              <div style="font-weight:600;margin-bottom:6px;">${esc(s.data.skillNameTranslated || s.data.skillName)}</div>
+              <div style="display:flex;gap:8px;align-items:center;font-size:12px;">
+                <label>Lvl <input type="number" min="1" max="100" value="${s.data.level}" data-skill-lvl="${s.idx}" style="width:60px;" /></label>
+                <label>XP <input type="number" step="any" min="0" value="${Number(s.data.currentExperience).toFixed(1)}" data-skill-xp="${s.idx}" style="width:76px;" /></label>
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div class="card-title">Hotbar (<code>BaseInvSlots</code>) &amp; Equipped Gear / Backpack (<code>Equipment</code>)</div>
+          <button class="sm" id="btnRepairAll">Repair Durability (Set 300)</button>
+        </div>
+
+        <h4 style="margin:6px 0 8px;color:var(--ice);">Hotbar Slots</h4>
+        <table>
+          <thead><tr><th style="width:70px;">Slot</th><th>Item ID</th><th style="width:100px;">Amount</th><th style="width:120px;">Durability</th><th style="width:80px;">Action</th></tr></thead>
+          <tbody>
+            ${hotbar.map((it, i) => `
+              <tr>
+                <td class="mono">${esc(it.slot)}</td>
+                <td><input type="text" value="${esc(it.id)}" data-hb="id:${i}" style="width:100%;" class="mono" /></td>
+                <td><input type="number" min="1" value="${esc(it.amount)}" data-hb="amount:${i}" /></td>
+                <td><input type="text" value="${esc(it.dur)}" data-hb="dur:${i}" style="width:100px;" class="mono" /></td>
+                <td><button class="sm danger" data-hb-del="${i}">Del</button></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="number" id="addHbSlot" placeholder="Slot" min="0" max="9" style="width:70px;" />
+          <input type="text" id="addHbId" placeholder="Item ID (e.g. Bandage, Scrap, Wood)" style="width:240px;" class="mono" />
+          <input type="number" id="addHbAmt" value="1" min="1" style="width:80px;" />
+          <button class="sm" id="btnAddHb">+ Add Hotbar Item</button>
+        </div>
+
+        <h4 style="margin:18px 0 8px;color:var(--ice);">Equipped Gear &amp; Backpack Contents</h4>
+        ${equipment.map((g, gi) => `
+          <div class="branch-box" style="margin-bottom:10px;">
+            <div class="card-header" style="margin-bottom:${g.contents.length ? '8px' : '0'};">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span class="badge active">Equip #${esc(g.slot)}</span>
+                <strong class="mono">${esc(g.id)}</strong>
+                <label style="font-size:12px;color:var(--text-dim);">Durability <input type="text" value="${esc(g.dur)}" data-eq-dur="${gi}" style="width:86px;" class="mono" /></label>
+              </div>
+              ${g.contents.length || g.id.toLowerCase().includes('backpack') ? `<span class="badge done">${g.contents.length} backpack items</span>` : ''}
+            </div>
+            ${g.contents.length || g.id.toLowerCase().includes('backpack') ? `
+              <table>
+                <thead><tr><th style="width:65px;">Slot</th><th>Item ID</th><th style="width:100px;">Amount</th><th style="width:110px;">Durability</th><th style="width:70px;">Action</th></tr></thead>
+                <tbody>
+                  ${g.contents.map((it, bi) => `
+                    <tr>
+                      <td class="mono">${esc(it.slot)}</td>
+                      <td><input type="text" value="${esc(it.id)}" data-bp="id:${gi}:${bi}" style="width:100%;" class="mono" /></td>
+                      <td><input type="number" min="1" value="${esc(it.amount)}" data-bp="amount:${gi}:${bi}" /></td>
+                      <td><input type="text" value="${esc(it.dur)}" data-bp="dur:${gi}:${bi}" style="width:95px;" class="mono" /></td>
+                      <td><button class="sm danger" data-bp-del="${gi}:${bi}">Del</button></td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+              <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input type="number" id="addBpSlot_${gi}" placeholder="Slot" min="0" style="width:70px;" />
+                <input type="text" id="addBpId_${gi}" placeholder="Item ID (e.g. Scrap, CopperIngot, Wood)" style="width:240px;" class="mono" />
+                <input type="number" id="addBpAmt_${gi}" value="10" min="1" style="width:80px;" />
+                <button class="sm" data-bp-add="${gi}">+ Add to Backpack</button>
+              </div>` : ''}
+          </div>`).join('')}
+      </div>
+    `;
+
+    el.querySelectorAll('[data-stat]').forEach(inp => { inp.onchange = () => { setEntry(inp.dataset.stat, inp.value); renderMetaBar(); }; });
+    el.querySelector('#btnMaxVitals').onclick = () => {
+      pushUndo();
+      for (const [curK, maxK] of [['health', 'MaxHealth'], ['stamina', 'MaxStamina'], ['energy', 'MaxEnergy'], ['hunger', 'MaxHunger'], ['BodyWarmth', 'MaxBodyWarmth']]) {
+        const mx = getEntry(maxK);
+        if (mx !== undefined) setEntry(curK, mx, false);
+      }
+      renderAll(); showToast('Restored all vitals to max');
+    };
+    const applyPos = (nx, ny, nz) => {
+      const parts = (getEntry('PawnLocation') || '0,0,0|0,0,0|1,1,1').split('|');
+      parts[0] = `${Number(nx).toFixed(6)},${Number(ny).toFixed(6)},${Number(nz).toFixed(6)}`;
+      setEntry('PawnLocation', parts.join('|'));
+      renderAll(); showToast('Updated player coordinates');
+    };
+    el.querySelector('#btnSavePos').onclick = () => applyPos(el.querySelector('#posX').value, el.querySelector('#posY').value, el.querySelector('#posZ').value);
+    el.querySelector('#btnNudgeZ').onclick = () => applyPos(el.querySelector('#posX').value, el.querySelector('#posY').value, parseFloat(el.querySelector('#posZ').value || '0') + 200);
+    if (bedM) el.querySelector('#btnTpBed').onclick = () => applyPos(bedM[1], bedM[2], parseFloat(bedM[3]) + 50);
+
+    el.querySelectorAll('[data-skill-lvl]').forEach(inp => {
+      inp.onchange = () => {
+        const k = `CharacterSkillsComponent_Skill_${inp.dataset.skillLvl}`;
+        const obj = JSON.parse(getEntry(k));
+        obj.level = parseInt(inp.value, 10) || 1;
+        setEntry(k, JSON.stringify(obj)); renderMetaBar();
+      };
+    });
+    el.querySelectorAll('[data-skill-xp]').forEach(inp => {
+      inp.onchange = () => {
+        const k = `CharacterSkillsComponent_Skill_${inp.dataset.skillXp}`;
+        const obj = JSON.parse(getEntry(k));
+        obj.currentExperience = parseFloat(inp.value) || 0;
+        setEntry(k, JSON.stringify(obj)); renderMetaBar();
+      };
+    });
+    el.querySelectorAll('[data-hb]').forEach(inp => {
+      inp.onchange = () => {
+        const [field, idx] = inp.dataset.hb.split(':');
+        const list = parseSlotList(getEntry('BaseInvSlots') || '');
+        list[Number(idx)][field] = inp.value;
+        setEntry('BaseInvSlots', serializeSlotList(list)); renderMetaBar();
+      };
+    });
+    el.querySelectorAll('[data-hb-del]').forEach(btn => {
+      btn.onclick = () => {
+        const list = parseSlotList(getEntry('BaseInvSlots') || '');
+        list.splice(Number(btn.dataset.hbDel), 1);
+        setEntry('BaseInvSlots', serializeSlotList(list)); renderAll();
+      };
+    });
+    el.querySelector('#btnAddHb').onclick = () => {
+      const id = el.querySelector('#addHbId').value.trim();
+      if (!id) return;
+      const list = parseSlotList(getEntry('BaseInvSlots') || '');
+      const used = new Set(list.map(x => Number(x.slot)));
+      let slot = el.querySelector('#addHbSlot').value;
+      if (slot === '') { for (let s = 0; s < 10; s++) if (!used.has(s)) { slot = String(s); break; } }
+      list.push({ slot: slot || '0', id, amount: el.querySelector('#addHbAmt').value || '1', dur: '', extra: [] });
+      setEntry('BaseInvSlots', serializeSlotList(list)); renderAll();
+    };
+    el.querySelectorAll('[data-eq-dur]').forEach(inp => {
+      inp.onchange = () => {
+        const eq = parseEquipment(getEntry('Equipment') || '');
+        eq[Number(inp.dataset.eqDur)].dur = inp.value;
+        setEntry('Equipment', serializeEquipment(eq)); renderMetaBar();
+      };
+    });
+    el.querySelectorAll('[data-bp]').forEach(inp => {
+      inp.onchange = () => {
+        const [field, gi, bi] = inp.dataset.bp.split(':');
+        const eq = parseEquipment(getEntry('Equipment') || '');
+        eq[Number(gi)].contents[Number(bi)][field] = inp.value;
+        setEntry('Equipment', serializeEquipment(eq)); renderMetaBar();
+      };
+    });
+    el.querySelectorAll('[data-bp-del]').forEach(btn => {
+      btn.onclick = () => {
+        const [gi, bi] = btn.dataset.bpDel.split(':').map(Number);
+        const eq = parseEquipment(getEntry('Equipment') || '');
+        eq[gi].contents.splice(bi, 1);
+        setEntry('Equipment', serializeEquipment(eq)); renderAll();
+      };
+    });
+    el.querySelectorAll('[data-bp-add]').forEach(btn => {
+      btn.onclick = () => {
+        const gi = Number(btn.dataset.bpAdd);
+        const id = el.querySelector(`#addBpId_${gi}`).value.trim();
+        if (!id) return;
+        const eq = parseEquipment(getEntry('Equipment') || '');
+        const used = new Set(eq[gi].contents.map(x => Number(x.slot)));
+        let slot = el.querySelector(`#addBpSlot_${gi}`).value;
+        if (slot === '') { for (let s = 0; s < 40; s++) if (!used.has(s)) { slot = String(s); break; } }
+        eq[gi].contents.push({ slot: slot || '0', id, amount: el.querySelector(`#addBpAmt_${gi}`).value || '1', dur: '', extra: [] });
+        setEntry('Equipment', serializeEquipment(eq)); renderAll();
+      };
+    });
+    el.querySelector('#btnRepairAll').onclick = () => {
+      pushUndo();
+      const hb = parseSlotList(getEntry('BaseInvSlots') || '');
+      hb.forEach(it => { if (it.dur && parseFloat(it.dur) > 10) it.dur = '300.0'; });
+      setEntry('BaseInvSlots', serializeSlotList(hb), false);
+      const eq = parseEquipment(getEntry('Equipment') || '');
+      eq.forEach(g => { if (g.dur && parseFloat(g.dur) > 0) g.dur = '300.0'; });
+      setEntry('Equipment', serializeEquipment(eq), false);
+      renderAll(); showToast('Repaired durability on tools & equipped gear');
+    };
+  }
+
+  // --- TAB 5: RAW & FMODEL METADATA ---
+  function renderInspectTab() {
+    const el = document.getElementById('tab-inspect');
+    const rawQs = getEntry('QuestSystem') || '';
+    el.innerHTML = `
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px;">Quest Metadata Catalog (${Object.keys(QUEST_DB).length} Quests Loaded)</div>
+        <p style="color:var(--text-dim);margin-top:0;">
+          This tool ships with all <strong>92 Early Access quests</strong> pre-baked (titles, step descriptions, objective checkboxes, state graphs, retroactive flags, and reward boxes).
+          When future Permafrost updates add new quests, you can export new <code>BP_Quest_*.json</code> files from FModel (using a UE4SS <code>Mappings.usmap</code>) and import them here.
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button id="btnImportMeta2">Import FModel Quest JSON(s)</button>
+          <button id="btnExportDb">Export Quest Catalog JSON</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:8px;">
+          <div class="card-title">Raw <code>QuestSystem</code> String (Advanced)</div>
+          <button class="sm warn" id="btnApplyRawQs">Apply Raw Edit</button>
+        </div>
+        <textarea class="raw" id="rawQsArea">${esc(rawQs)}</textarea>
+      </div>
+    `;
+
+    el.querySelector('#btnImportMeta2').onclick = () => document.getElementById('metaInput').click();
+    el.querySelector('#btnExportDb').onclick = () => {
+      const blob = new Blob([JSON.stringify(QUEST_DB, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'permafrost-quest-catalog.json';
+      a.click();
+    };
+    el.querySelector('#btnApplyRawQs').onclick = () => {
+      const v = el.querySelector('#rawQsArea').value;
+      if (!v.startsWith('Narrative_v') && !confirm('QuestSystem normally starts with "Narrative_v1". Apply anyway?')) return;
+      setEntry('QuestSystem', v);
+      renderAll();
+      showToast('Applied raw QuestSystem string');
+    };
+  }
+
+  // =========================================================================
+  // UI Wiring
+  // =========================================================================
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3600);
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    file.text().then(txt => {
+      try { loadPfsText(file.name, txt); }
+      catch (err) { alert('Error reading .pfs file:\n' + err.message); }
+    });
+  }
+
+  const dz = document.getElementById('dropzone');
+  const pfsInput = document.getElementById('pfsInput');
+  const metaInput = document.getElementById('metaInput');
+
+  dz.onclick = () => pfsInput.click();
+  dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+  dz.ondragleave = () => dz.classList.remove('drag');
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); };
+
+  document.getElementById('btnLoad').onclick = () => pfsInput.click();
+  pfsInput.onchange = e => { handleFile(e.target.files[0]); pfsInput.value = ''; };
+
+  document.getElementById('btnImportMeta').onclick = () => metaInput.click();
+  metaInput.onchange = e => { if (e.target.files.length) importFModelJsonFiles(e.target.files); metaInput.value = ''; };
+
+  document.getElementById('btnUndo').onclick = () => {
+    if (!state.undoStack.length) return;
+    const prev = state.undoStack.pop();
+    state.players = prev.players;
+    state.hostEntries = prev.hostEntries;
+    if (!state.undoStack.length) document.getElementById('btnUndo').disabled = true;
+    renderAll();
+    showToast('Undid last change');
+  };
+
+  document.getElementById('btnDownload').onclick = () => {
+    try {
+      const patched = buildPatchedPfs();
+      const blob = new Blob([patched], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = state.filename.endsWith('.pfs') ? state.filename : 'World#1.pfs';
+      a.click();
+      showToast('Verified all 3 copies & downloaded patched .pfs!');
+    } catch (err) {
+      alert('Verification failed — download aborted:\n' + err.message);
+    }
+  };
+
+  document.getElementById('tabBar').addEventListener('click', e => {
+    const btn = e.target.closest('.tab');
+    if (btn) switchTab(btn.dataset.tab);
+  });
+})();
+</script>
+</body>
+</html>
